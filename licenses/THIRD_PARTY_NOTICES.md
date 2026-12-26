@@ -1,6 +1,6 @@
 # GetIt — avisos de componentes de terceiros
 
-**Composição do instalador 0.1.2:** os avisos abaixo descrevem os componentes empacotados. FFmpeg/FFprobe e Deno não estão no instalador; após consentimento, o aplicativo pode obtê-los diretamente dos releases fixos dos fornecedores, sem hospedar ou incluir cópias no pacote GetIt.
+**Composição do instalador 0.1.3:** os avisos abaixo descrevem os componentes empacotados. FFmpeg/FFprobe e Deno não estão no instalador; após consentimento, o aplicativo pode obtê-los diretamente dos releases fixos dos fornecedores, sem hospedar ou incluir cópias no pacote GetIt.
 
 Este documento separa os binários locais da composição planejada para o instalador. Os hashes identificam os arquivos locais examinados; não substituem assinatura digital nem demonstram, por si sós, a origem de um binário. Os textos de licença preservados estão em [`texts/`](./texts/).
 
@@ -13,7 +13,7 @@ Os executáveis abaixo continuam na pasta local de desenvolvimento e em artefato
 | `Engine/Bin/ffmpeg.exe` | FFmpeg 8.1, `essentials_build-www.gyan.dev` | `1A65D5B0B10D8D9A81D2824A3538046A40ED3607C906B335A166ADD87613F705` | Build estática da Gyan; a página do fornecedor classifica suas builds como GPLv3. | **Não redistribuir:** a correspondência das fontes permanece sem comprovação; a nova publicação deve excluir o arquivo. |
 | `Engine/Bin/ffprobe.exe` | FFmpeg 8.1, `essentials_build-www.gyan.dev` | `54B944D6095C4588D7548424D7ACD5118390A9D4F01B1C92F841547FC9A7429C` | Distribuído no mesmo pacote da Gyan; configuração GPLv3 e bibliotecas estáticas equivalentes às do FFmpeg. | **Não redistribuir:** a nova publicação deve excluir o arquivo e usar uma engine externa configurada pelo usuário. |
 | `Engine/Bin/ffplay.exe` | FFmpeg 8.1, `essentials_build-www.gyan.dev` | `BA1B492EC6F784F4DD72813C7CD886BB3ABAF11647DB95ACF95A7E35E6A9C1A1` | Distribuído no mesmo pacote da Gyan; build estática GPLv3. | **Não redistribuir:** além da pendência de fontes, não foram encontradas chamadas de FFplay nos fluxos do GetIt. |
-| `Engine/Bin/yt-dlp.exe` | 2026.08.19 (Python 3.10.11) | `66674953FE251B89F4D08C5F0E35E0728679BD67AB3D7D05C0562AF101DD3E7A` | Release oficial `yt-dlp/yt-dlp`, tag `2026.08.19`; hash coincide com o asset oficial `yt-dlp.exe`. O agregado de licenças de terceiros está embutido no executável PyInstaller. | **Documentação obtida:** `texts/yt-dlp-2026.08.19-THIRD-PARTY-LICENSES.txt` foi extraído do executável; SHA-256 `5B7BC105C562B81B90D1A2CD5A8CC8B336EE107AE0AE81CE58450CD8B1BC2AD4`. O arquivo inclui licenças de Python e informa uma oferta de fontes pelos mantenedores de yt-dlp. |
+| `Engine/Bin/yt-dlp.exe` | 2026.12.12 | `4ECF269CF8D492DF9A1E5C8B52658A2B531BB18CB7739045229707FA3D8C76B6` | Release oficial `yt-dlp/yt-dlp`, tag `2026.12.12`; hash coincide com o asset oficial `yt-dlp.exe`. O agregado de licenças de terceiros está embutido no executável PyInstaller. | **Documentação obtida:** `texts/yt-dlp-2026.12.12-THIRD-PARTY-LICENSES.txt` foi obtido da tag oficial; SHA-256 `510233B06AB5222B087D3384AC82EE3F369FDE9991FB71E08175D88B72383584`. O arquivo inclui licenças de Python e informa uma oferta de fontes pelos mantenedores de yt-dlp. |
 | `Engine/Bin/node.exe` | Node.js 20.11.1 | `BC585910690318AAEBE3C57669CB83CA9D1E5791EFD63195E238F54686E6C2EC` | O hash coincide com `win-x64/node.exe` no `SHASUMS256.txt` oficial de Node.js 20.11.1. Licença MIT; o arquivo `LICENSE` dessa tag também contém avisos de componentes de terceiros do Node. A linha 20 está EOL desde março de 2026. O GetIt só acrescenta a pasta ao `PATH`; não foi encontrada seleção explícita `--js-runtimes node`. A documentação atual do yt-dlp requer Node 22+ e configuração explícita. | **VALIDADO** para o binário e texto de licença identificados; não selecionado pelo fluxo observado e abaixo do mínimo atual se Node vier a ser habilitado. |
 | `Engine/Bin/deno.exe` | Deno 2.7.1 (V8 14.5.201.2-rusty; TypeScript 5.9.2) | `6C35A4C45D521B340E5CE78DFB25014E5B04894067B5E71C1180273FFA5B3792` | A release oficial `v2.7.1` (commit `1df618d969894353731981a17784816167ad82fb`) declara MIT para Deno. O SHA-256 oficial do ZIP x64, `94d71d4772436de27a0495933ca4bab7b6895992622b65baeaf4b7995dae1e69`, foi verificado; o `deno.exe` extraído tem o mesmo SHA-256 do arquivo local. | **Não incluído no instalador:** após consentimento, o app baixa o ZIP oficial direto do release e verifica o checksum antes de extrair. A release contém somente `deno.exe`, sem notices completas das dependências Rust/V8; isso é divulgado antes do download e não é apresentado como isenção ou aprovação jurídica. |
 | `Engine/Bin/help.txt` | Snapshot de ajuda do yt-dlp; sem versão própria | `FCD5E488D6EC52A8A71C9A10DEC7F6B6BE48BDE37A6F169A6990B686165264C9` | Arquivo local auxiliar; não é necessário para executar o yt-dlp. | **Não redistribuído:** o processo de geração não foi registrado e o app não o utiliza. |
@@ -58,13 +58,13 @@ A publicação anterior também contém assemblies/runtime self-contained do .NE
 - `System.Numerics.Tensors` 9.0.0 — MIT e avisos de terceiros.
 - Runtime .NET 10.0.12 — MIT e avisos oficiais preservados em `texts/dotnet-runtime-*`.
 
-## Composição proposta para a publicação 0.1.2
+## Composição proposta para a publicação 0.1.3
 
 - Somente `yt-dlp.exe` é incluído da pasta de engine; Deno, FFmpeg, FFprobe, FFplay e Node.js são explicitamente excluídos.
 - Após consentimento explícito, o assistente pode obter FFmpeg/FFprobe e Deno diretamente das releases fixas listadas acima para `%LOCALAPPDATA%\GetIt\Tools`. A verificação do hash antecede extração e execução; os avisos/informações de licença e lacunas de fontes são mostrados antes do aceite.
 - O yt-dlp usa a pasta configurada de FFmpeg/FFprobe. O app valida versão, correspondência entre executáveis e encoders necessários; instalações manuais continuam disponíveis.
 - Para extratores do YouTube que precisam de JavaScript, o assistente configura Deno 2.7.1. O caminho só é acrescentado ao ambiente dos processos filhos do yt-dlp; o PATH global não é alterado. O executável oficial PyInstaller do yt-dlp inclui EJS, então o app não obtém scripts EJS separados.
-- O pacote oficial de avisos de yt-dlp foi extraído do EXE de hash identificado acima. Deno, Node.js e `help.txt` não são copiados.
+- O pacote oficial de avisos de yt-dlp foi obtido da tag oficial de hash identificado acima. Deno, Node.js e `help.txt` não são copiados.
 - O instalador não inclui Deno. A release usada declara MIT para Deno, mas não fornece notices completos das dependências Rust/V8; a licença MIT não é apresentada como inventário suficiente do binário. O usuário é informado dessa limitação antes do download.
 - Os quatro textos de licença FFmpeg existentes são materiais de auditoria/localidade e não substituem fontes correspondentes. A nova publicação não deverá incluir os binários Gyan nem declarar a conformidade deles.
 
@@ -80,7 +80,7 @@ Os documentos de terceiros selecionados pelo projeto são publicados em `{app}\L
 - [Builds Windows da Gyan](https://www.gyan.dev/ffmpeg/builds/)
 - [Release Gyan FFmpeg 8.1](https://github.com/GyanD/codexffmpeg/releases/tag/8.1)
 - [Fonte FFmpeg tag n8.1](https://github.com/FFmpeg/FFmpeg/tree/n8.1)
-- [Licença yt-dlp 2026.08.19](https://github.com/yt-dlp/yt-dlp/blob/2026.08.19/LICENSE)
+- [Licença yt-dlp 2026.12.12](https://github.com/yt-dlp/yt-dlp/blob/2026.12.12/LICENSE)
 - [Licença Deno v2.7.1](https://github.com/denoland/deno/blob/v2.7.1/LICENSE.md)
 - [Release Deno v2.7.1](https://github.com/denoland/deno/releases/tag/v2.7.1)
 - [SHA-256 oficial do asset Deno Windows x64](https://github.com/denoland/deno/releases/download/v2.7.1/deno-x86_64-pc-windows-msvc.zip.sha256sum)

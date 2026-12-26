@@ -55,6 +55,100 @@ public sealed partial class MainPage : Page
         KeyboardAccelerators.Add(startQueue);
     }
 
+    private void ClearCompleted_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.IsNotDownloading) return;
+        foreach (var item in ViewModel.DownloadQueue.Where(i => i.IsDownloadComplete).ToArray())
+            ViewModel.DownloadQueue.Remove(item);
+    }
+
+    private async void Options_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.IsNotDownloading) return;
+        var old = ViewModel.Options;
+        var body = new StackPanel { Spacing = 12, MinWidth = 310 };
+        ComboBox Choose(string header, string[] values, int index)
+        {
+            var box = new ComboBox
+            {
+                Header = header,
+                ItemsSource = values,
+                SelectedIndex = Math.Max(index, 0),
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            body.Children.Add(box);
+            return box;
+        }
+
+        CheckBox Toggle(string label, bool value)
+        {
+            var box = new CheckBox { Content = label, IsChecked = value };
+            body.Children.Add(box);
+            return box;
+        }
+
+        var formats = DownloadPresetPolicy.SupportedFormats.ToArray();
+        var format = Choose("Formato", formats, Array.IndexOf(formats, old.Format));
+        var height = Choose("Resolução preferida", ["Melhor disponível", "4K · 2160p", "1440p", "1080p", "720p", "480p", "360p"],
+            Array.IndexOf(DownloadOptions.Heights, old.Height));
+        var rates = new[] { "320", "192", "128" };
+        var bitrate = Choose("MP3 em kbps", rates, Array.IndexOf(rates, old.Bitrate));
+        var languages = new[] { "", "pt", "pt-BR", "en", "es", "fr", "de", "it", "ja", "ko" }
+            .Concat(ViewModel.DownloadQueue.SelectMany(i => i.Metadata?.Formats.Select(f => f.Language ?? "") ?? []))
+            .Append(old.Language).Append(old.Subtitles).Where(s => s.Length < 20).Distinct().ToArray();
+        var audio = Choose("Áudio preferido, se disponível", ["Original", .. languages.Skip(1)], Array.IndexOf(languages, old.Language));
+        var subtitles = Choose("Legenda SRT para vídeo, se disponível", ["Desativada", .. languages.Skip(1)], Array.IndexOf(languages, old.Subtitles));
+        var parallel = Choose("Downloads simultâneos", ["1", "2", "3", "4"], old.Parallelism - 1);
+        var limit = new NumberBox
+        {
+            Header = "Limite por download em KiB/s (0 = livre)",
+            Minimum = 0,
+            Maximum = 1024000,
+            Value = old.LimitKib,
+            SmallChange = 128,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+        };
+        body.Children.Add(limit);
+        var cover = Toggle("Incluir capa no MP3", old.EmbedCover);
+        var remember = Toggle("Lembrar último formato e qualidade usados", old.Remember);
+        var notify = Toggle("Notificar ao terminar a fila", old.Notify);
+        var tray = Toggle("Minimizar para a bandeja durante downloads", old.MinimizeToTray);
+        body.Children.Add(new TextBlock
+        {
+            Text = "Salvar altera os padrões para novos links. Aplicar à fila também substitui o formato e a qualidade dos itens pendentes. Idioma e limites valem para toda a fila.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            MaxWidth = 400
+        });
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "Opções de download",
+            Content = new ScrollViewer { Content = body, MaxHeight = Math.Max(180, XamlRoot.Size.Height - 250) },
+            PrimaryButtonText = "Salvar",
+            SecondaryButtonText = "Aplicar à fila",
+            CloseButtonText = "Cancelar",
+            IsSecondaryButtonEnabled = ViewModel.DownloadQueue.Any(i => !i.IsDownloadComplete)
+        };
+        var result = await dialog.ShowAsync();
+        if (result == ContentDialogResult.None || !ViewModel.IsNotDownloading) return;
+        ViewModel.SetOptions(new DownloadOptions
+        {
+            Format = formats[format.SelectedIndex],
+            Height = DownloadOptions.Heights[height.SelectedIndex],
+            Bitrate = rates[bitrate.SelectedIndex],
+            Language = languages[audio.SelectedIndex],
+            Subtitles = languages[subtitles.SelectedIndex],
+            Parallelism = parallel.SelectedIndex + 1,
+            LimitKib = double.IsFinite(limit.Value) ? (int)limit.Value : 0,
+            EmbedCover = cover.IsChecked == true,
+            Notify = notify.IsChecked == true,
+            Remember = remember.IsChecked == true,
+            MinimizeToTray = tray.IsChecked == true
+        }, result == ContentDialogResult.Secondary);
+    }
+
     private void UrlTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Enter) return;

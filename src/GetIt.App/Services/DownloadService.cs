@@ -15,7 +15,7 @@ namespace GetIt_App.Services;
 public interface IDownloadService
 {
     Task<VideoMetadata?> FetchMetadataAsync(string url, CancellationToken cancellationToken = default);
-    Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate, string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default, bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false);
+    Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate, string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default, bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null);
 }
 
 public sealed class DownloadFileConflictException(string path)
@@ -75,6 +75,10 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
     }
 
     private static readonly SemaphoreSlim MetadataSlots = new(3, 3);
+    public TransferGate Transfers { get; } = new();
+    private static readonly EngineValidationCache YtCheck = new();
+    private static readonly EngineValidationCache FfmpegCheck = new();
+    private static readonly EngineValidationCache DenoCheck = new();
     private readonly YouTubeAnalysisCache _analysis = new();
     private const string FinalPathMarker = "GETIT_FINAL_PATH:";
     private const string PostProcessingMarker = "GETIT_POSTPROCESSING:";
@@ -283,6 +287,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
     private sealed class TemporaryDownloadDirectory : IDisposable
     {
         public string Path { get; }
+        public bool Keep { get; set; }
 
         public TemporaryDownloadDirectory(string downloadDirectory)
         {
@@ -292,6 +297,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
 
         public void Dispose()
         {
+            if (Keep) return;
             try
             {
                 if (Directory.Exists(Path))
@@ -456,34 +462,27 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         CancellationToken cancellationToken,
         bool includeDeno = false)
     {
-        var components = new List<(string Name, string Path, string[] Arguments)>
-        {
-            ("yt-dlp.exe", Path.Combine(EngineBinPath, "yt-dlp.exe"), ["--version"])
-        };
+        var yt = Path.Combine(EngineBinPath, "yt-dlp.exe");
         var issues = new List<DownloadEngineIssue>();
-        foreach (var (name, path, arguments) in components)
+        issues.AddRange(await YtCheck.CheckAsync([yt], async token =>
         {
             var issue = await DownloadEngineHealthCheck.CheckExecutableAsync(
-                name,
-                path,
-                arguments,
-                cancellationToken);
-            if (issue is not null)
-            {
-                issues.Add(issue);
-            }
-        }
-
+                "yt-dlp.exe", yt, new[] { "--ignore-config", "--version" }, token);
+            return issue is null ? Array.Empty<DownloadEngineIssue>() : new[] { issue };
+        }, cancellationToken));
         if (includeFfmpeg || includeFfprobe)
         {
-            issues.AddRange(await FfmpegEngineValidator.ValidateDirectoryAsync(FfmpegBinPath, cancellationToken));
+            var path = FfmpegBinPath;
+            issues.AddRange(await FfmpegCheck.CheckAsync(
+                [Path.Combine(path, "ffmpeg.exe"), Path.Combine(path, "ffprobe.exe")],
+                token => FfmpegEngineValidator.ValidateDirectoryAsync(path, token), cancellationToken));
         }
-
         if (includeDeno)
         {
-            issues.AddRange(await DenoEngineValidator.ValidateDirectoryAsync(DenoBinPath, cancellationToken));
+            var path = DenoBinPath;
+            issues.AddRange(await DenoCheck.CheckAsync([Path.Combine(path, "deno.exe")],
+                token => DenoEngineValidator.ValidateDirectoryAsync(path, token), cancellationToken));
         }
-
         return issues;
     }
 
@@ -668,11 +667,13 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
                 timeout.Token.ThrowIfCancellationRequested();
                 process.Start();
                 using var registration = timeout.Token.Register(() => TerminateProcess(process));
-                var outputTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
-                var errorTask = process.StandardError.ReadToEndAsync(timeout.Token);
+                var outputTask = ReadProcessOutputAsync(process.StandardOutput, 32 * 1024 * 1024, timeout.Token,
+                    onLimitExceeded: () => TerminateProcess(process));
+                var errorTask = ReadProcessOutputAsync(process.StandardError, 64 * 1024, timeout.Token, truncate: true);
                 await Task.WhenAll(outputTask, errorTask, process.WaitForExitAsync(timeout.Token));
-                var jsonOutput = outputTask.Result;
-                var errorOutput = errorTask.Result;
+                var (jsonOutput, truncated) = outputTask.Result;
+                if (truncated) throw new InvalidDataException("A resposta deste link excedeu o limite de memória.");
+                var errorOutput = errorTask.Result.Text;
                 if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(jsonOutput))
                     throw new InvalidOperationException(string.IsNullOrWhiteSpace(errorOutput)
                         ? "Não foi possível analisar o link. Verifique o endereço e tente novamente."
@@ -702,7 +703,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         finally { MetadataSlots.Release(); }
     }
 
-    public async Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate, string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default, bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false)
+    public async Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate, string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default, bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null)
     {
         string normalizedAudioFormat = audioFormat.Trim().ToLowerInvariant();
         if (isAudioOnly && normalizedAudioFormat is not ("mp3" or "wav" or "flac"))
@@ -731,193 +732,288 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             "--socket-timeout", "30", "--retries", "3", "--fragment-retries", "3",
             "--ffmpeg-location", FfmpegPath, "--encoding", "UTF-8", "--windows-filenames", "--trim-filenames", "180"
         };
+        var options = SettingsService.LoadSettings().Downloads;
+        arguments.AddRange(options.ExtraArguments(isAudioOnly && normalizedAudioFormat == "mp3", !isAudioOnly));
+        var separateTracks = !isAudioOnly && !string.IsNullOrEmpty(companionId);
+        var selector = companionId is null ? options.Selector(formatId, isAudioOnly, convertMov)
+            : separateTracks ? $"{formatId},{companionId}" : formatId;
+        arguments.AddRange(new[] { "-f", selector });
         if (isAudioOnly)
         {
-            arguments.AddRange(new[] { "-f", "bestaudio[format_note*=original]/bestaudio/best", "--extract-audio", "--audio-format", normalizedAudioFormat });
+            arguments.AddRange(new[] { "--extract-audio", "--audio-format", normalizedAudioFormat });
             if (normalizedAudioFormat == "mp3") arguments.AddRange(new[] { "--audio-quality", audioBitrate + "K" });
+        }
+        else if (convertMov || separateTracks)
+        {
+            arguments.AddRange(new[] { "--fixup", "never" });
         }
         else
         {
-            var ext = string.IsNullOrEmpty(videoExt) ? "mp4" : videoExt;
-            if (ext.Equals("mov", StringComparison.OrdinalIgnoreCase))
-            {
-                // Comma selects independent downloads, not a '+' merge. Some HLS/TS packets have no
-                // timestamps and cannot be stream-copied to MKV; the video encoder handles them directly.
-                var videoSelector = string.IsNullOrEmpty(formatId) || formatId == "best" ? "bestvideo/best" : formatId;
-                arguments.AddRange(new[] { "-f", $"({videoSelector}),(bestaudio[format_note*=original]/bestaudio/best)", "--fixup", "never" });
-            }
-            else
-            {
-                var formatSelector = string.IsNullOrEmpty(formatId)
-                    ? "bestvideo+bestaudio[format_note*=original]/bestvideo+bestaudio/best"
-                    : $"{formatId}+bestaudio[format_note*=original]/{formatId}+bestaudio/best";
-                arguments.AddRange(new[] { "-f", formatSelector, "--merge-output-format", ext, "--remux-video", ext });
-            }
+            arguments.AddRange(new[] { "--merge-output-format", targetExtension, "--remux-video", targetExtension });
         }
         arguments.AddRange(new[]
         {
             "--no-simulate", "--progress", "--newline", "--progress-delta", "0.2",
             "--print", $"post_process:{PostProcessingMarker}%(id)s",
             "--print", $"after_move:{FinalPathMarker}%(filepath)s",
-            "-o", Path.Combine(sourceDirectory, convertMov ? "%(title)s.f%(format_id)s.%(ext)s" : "%(title)s.%(ext)s")
+            "-o", Path.Combine(sourceDirectory, convertMov || separateTracks ? "%(title)s.f%(format_id)s.%(ext)s" : "%(title)s.%(ext)s")
         });
         using var session = new YouTubeSession(url, SettingsService.LoadSettings().YouTubeCookiesPath);
         var analysis = _analysis.Take(url, DateTimeOffset.UtcNow);
         if (session.HasCookies) analysis = null;
-        var startInfo = CreateProcessStartInfo(session, arguments);
-        if (analysis is null)
-        {
-            startInfo.ArgumentList.Add("--");
-            startInfo.ArgumentList.Add(url);
-        }
-        else
-        {
-            startInfo.ArgumentList.Add("--load-info-json");
-            startInfo.ArgumentList.Add("-");
-            startInfo.RedirectStandardInput = true;
-            startInfo.StandardInputEncoding = new UTF8Encoding(false);
-        }
-        using var process = new Process { StartInfo = startInfo };
-        cancellationToken.ThrowIfCancellationRequested();
-        process.Start();
-        using var registration = cancellationToken.Register(() => TerminateProcess(process));
-
-        string? finalPath = null;
-
-        string? authoritativePath = null;
         var downloadedPaths = new List<string>();
-        var errorOutput = new StringBuilder();
-        string? lastError = null;
-        async Task ReadProgressAsync(StreamReader reader, bool isErrorStream)
+        string? finalPath;
+        var refreshed = false;
+        while (true)
         {
-            string? line;
-            var currentStatus = "Iniciando download...";
-            while ((line = await reader.ReadLineAsync(cancellationToken)) != null)
+            await Transfers.WaitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var pause = Transfers.Interrupt;
+            downloadedPaths.Clear();
+            try
             {
-                if (line.StartsWith(PostProcessingMarker, StringComparison.Ordinal))
-                {
-                    progress?.Report(new DownloadProgressInfo { Percentage = 100, Status = "Finalizando arquivo…", Speed = string.Empty, Eta = string.Empty });
-                    continue;
-                }
-                if (line.StartsWith(FinalPathMarker, StringComparison.Ordinal))
-                {
-                    authoritativePath = NormalizePath(line[FinalPathMarker.Length..]);
-                    if (convertMov)
-                    {
-                        lock (downloadedPaths) downloadedPaths.Add(authoritativePath);
-                    }
-                    continue;
-                }
-                if (isErrorStream && !line.StartsWith("[download]", StringComparison.Ordinal))
-                {
-                    if (line.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase))
-                        lastError = line[6..].Trim();
-                    errorOutput.AppendLine(line);
-                    if (errorOutput.Length > 8192) errorOutput.Remove(0, errorOutput.Length - 8192);
-                }
-                var detailedMatch = ProgressDetailedRegex().Match(line);
-                if (detailedMatch.Success && double.TryParse(detailedMatch.Groups["percent"].Value, System.Globalization.CultureInfo.InvariantCulture, out double p1))
-                {
-                    currentStatus = "Download em andamento";
-                    string speed = ConvertSpeedToDecimalPrefix(detailedMatch.Groups["speed"].Value.Trim());
-                    string eta = detailedMatch.Groups["eta"].Value.Trim();
+                finalPath = await RunTransferAsync();
+                break;
+            }
+            catch (Exception ex) when (pause.IsCancellationRequested && !cancellationToken.IsCancellationRequested
+                && ex is IOException or InvalidOperationException or OperationCanceledException)
+            {
+                progress?.Report(new DownloadProgressInfo { Status = "Pausado. Retome para continuar." });
+            }
+            catch (InvalidOperationException ex) when (analysis != null && !refreshed &&
+                (ex.Message.Contains("403") || ex.Message.Contains("410") || ex.Message.Contains("expired", StringComparison.OrdinalIgnoreCase)))
+            {
+                refreshed = true;
+                analysis = null;
+                progress?.Report(new DownloadProgressInfo { Status = "Renovando o link da mídia…" });
+            }
 
-                    if (eta.Contains('('))
-                    {
-                        eta = eta.Split('(')[0].Trim();
-                    }
-
-                    progress?.Report(new DownloadProgressInfo
-                    {
-                        Percentage = p1,
-                        Speed = speed,
-                        Eta = eta,
-                        Status = currentStatus
-                    });
+            async Task<string?> RunTransferAsync()
+            {
+                var startInfo = CreateProcessStartInfo(session, arguments);
+                if (analysis is null)
+                {
+                    startInfo.ArgumentList.Add("--");
+                    startInfo.ArgumentList.Add(url);
                 }
                 else
                 {
-                    var simpleMatch = ProgressSimpleRegex().Match(line);
-                    if (simpleMatch.Success && double.TryParse(simpleMatch.Groups["percent"].Value, System.Globalization.CultureInfo.InvariantCulture, out double p2))
+                    startInfo.ArgumentList.Add("--load-info-json");
+                    startInfo.ArgumentList.Add("-");
+                    startInfo.RedirectStandardInput = true;
+                    startInfo.StandardInputEncoding = new UTF8Encoding(false);
+                }
+                using var process = new Process { StartInfo = startInfo };
+                cancellationToken.ThrowIfCancellationRequested();
+                process.Start();
+                using var registration = cancellationToken.Register(() => TerminateProcess(process));
+
+                var postProcessing = false;
+                using var interruption = pause.Register(() =>
+                {
+                    if (!postProcessing) TerminateProcess(process);
+                });
+
+                string? detectedPath = null;
+
+                string? authoritativePath = null;
+                var errorOutput = new StringBuilder();
+                string? lastError = null;
+                async Task ReadProgressAsync(StreamReader reader, bool isErrorStream)
+                {
+                    string? line;
+                    var currentStatus = "Iniciando download...";
+                    while ((line = await reader.ReadLineAsync(cancellationToken)) != null)
                     {
-                        currentStatus = "Download em andamento";
-                        progress?.Report(new DownloadProgressInfo
+                        if (line.StartsWith(PostProcessingMarker, StringComparison.Ordinal))
                         {
-                            Percentage = p2,
-                            Speed = string.Empty,
-                            Eta = string.Empty,
-                            Status = currentStatus
-                        });
-                    }
-                    else if (line.Contains("[ExtractAudio]") || line.Contains("Extracting audio"))
-                    {
-                        currentStatus = $"Convertendo para {normalizedAudioFormat.ToUpperInvariant()}";
-                        progress?.Report(new DownloadProgressInfo { Percentage = 100, Speed = string.Empty, Eta = string.Empty, Status = currentStatus });
-                    }
-                    else if (line.Contains("[VideoConvertor] Converting video from"))
-                    {
-                        string ext = string.IsNullOrEmpty(videoExt) ? "MP4" : videoExt.ToUpper();
-                        currentStatus = $"Convertendo para {ext}";
-                        progress?.Report(new DownloadProgressInfo { Percentage = 100, Speed = string.Empty, Eta = string.Empty, Status = currentStatus });
-                    }
-                    else if (line.Contains("[Merger] Merging formats into"))
-                    {
-                        currentStatus = "Mesclando arquivos...";
-                        progress?.Report(new DownloadProgressInfo { Percentage = 100, Speed = string.Empty, Eta = string.Empty, Status = currentStatus });
+                            postProcessing = true;
+                            progress?.Report(new DownloadProgressInfo { Percentage = 100, Status = "Finalizando arquivo…", Speed = string.Empty, Eta = string.Empty });
+                            continue;
+                        }
+                        if (line.StartsWith(FinalPathMarker, StringComparison.Ordinal))
+                        {
+                            authoritativePath = NormalizePath(line[FinalPathMarker.Length..]);
+                            postProcessing = false;
+                            if (convertMov || separateTracks)
+                            {
+                                lock (downloadedPaths) downloadedPaths.Add(authoritativePath);
+                            }
+                            continue;
+                        }
+                        if (isErrorStream && !line.StartsWith("[download]", StringComparison.Ordinal))
+                        {
+                            if (line.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase))
+                                lastError = line[6..].Trim();
+                            errorOutput.AppendLine(line);
+                            if (errorOutput.Length > 8192) errorOutput.Remove(0, errorOutput.Length - 8192);
+                        }
+                        var detailedMatch = ProgressDetailedRegex().Match(line);
+                        if (detailedMatch.Success && double.TryParse(detailedMatch.Groups["percent"].Value, System.Globalization.CultureInfo.InvariantCulture, out double p1))
+                        {
+                            currentStatus = "Download em andamento";
+                            string speed = ConvertSpeedToDecimalPrefix(detailedMatch.Groups["speed"].Value.Trim());
+                            string eta = detailedMatch.Groups["eta"].Value.Trim();
+
+                            if (eta.Contains('('))
+                            {
+                                eta = eta.Split('(')[0].Trim();
+                            }
+
+                            progress?.Report(new DownloadProgressInfo
+                            {
+                                Percentage = p1,
+                                Speed = speed,
+                                Eta = eta,
+                                Status = currentStatus
+                            });
+                        }
+                        else
+                        {
+                            var simpleMatch = ProgressSimpleRegex().Match(line);
+                            if (simpleMatch.Success && double.TryParse(simpleMatch.Groups["percent"].Value, System.Globalization.CultureInfo.InvariantCulture, out double p2))
+                            {
+                                currentStatus = "Download em andamento";
+                                progress?.Report(new DownloadProgressInfo
+                                {
+                                    Percentage = p2,
+                                    Speed = string.Empty,
+                                    Eta = string.Empty,
+                                    Status = currentStatus
+                                });
+                            }
+                            else if (line.Contains("[ExtractAudio]") || line.Contains("Extracting audio"))
+                            {
+                                currentStatus = $"Convertendo para {normalizedAudioFormat.ToUpperInvariant()}";
+                                progress?.Report(new DownloadProgressInfo { Percentage = 100, Speed = string.Empty, Eta = string.Empty, Status = currentStatus });
+                            }
+                            else if (line.Contains("[VideoConvertor] Converting video from"))
+                            {
+                                string ext = string.IsNullOrEmpty(videoExt) ? "MP4" : videoExt.ToUpper();
+                                currentStatus = $"Convertendo para {ext}";
+                                progress?.Report(new DownloadProgressInfo { Percentage = 100, Speed = string.Empty, Eta = string.Empty, Status = currentStatus });
+                            }
+                            else if (line.Contains("[Merger] Merging formats into"))
+                            {
+                                currentStatus = "Mesclando arquivos...";
+                                progress?.Report(new DownloadProgressInfo { Percentage = 100, Speed = string.Empty, Eta = string.Empty, Status = currentStatus });
+                            }
+                        }
+
+                        var destMatch = DestinationRegex().Match(line);
+                        if (destMatch.Success)
+                        {
+                            detectedPath = NormalizePath(destMatch.Groups["path"].Value);
+                        }
+
+                        var mergerMatch = MergerRegex().Match(line);
+                        if (mergerMatch.Success)
+                        {
+                            detectedPath = NormalizePath(mergerMatch.Groups["path"].Value);
+                        }
                     }
                 }
 
-                var destMatch = DestinationRegex().Match(line);
-                if (destMatch.Success)
+                var readOutputTask = ReadProgressAsync(process.StandardOutput, false);
+                var readErrorTask = ReadProgressAsync(process.StandardError, true);
+                try
                 {
-                    finalPath = NormalizePath(destMatch.Groups["path"].Value);
+                    if (analysis is not null)
+                    {
+                        await using var input = process.StandardInput;
+                        await input.WriteAsync(analysis.AsMemory(), cancellationToken);
+                    }
+                    await Task.WhenAll(readOutputTask, readErrorTask, process.WaitForExitAsync(cancellationToken));
+                    cancellationToken.ThrowIfCancellationRequested();
                 }
-
-                var mergerMatch = MergerRegex().Match(line);
-                if (mergerMatch.Success)
+                catch
                 {
-                    finalPath = NormalizePath(mergerMatch.Groups["path"].Value);
+                    await StopProcessAsync(process);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw;
                 }
+                if (process.ExitCode != 0)
+                {
+                    var errorMessage = !string.IsNullOrWhiteSpace(lastError) ? lastError : errorOutput.Length == 0
+                        ? $"O processo de download terminou com código {process.ExitCode}."
+                        : $"Erro (Code {process.ExitCode}): {errorOutput.ToString().Trim()}";
+                    throw new InvalidOperationException(session.FormatError(errorMessage));
+                }
+                return authoritativePath ?? detectedPath;
             }
         }
 
-        var readOutputTask = ReadProgressAsync(process.StandardOutput, false);
-        var readErrorTask = ReadProgressAsync(process.StandardError, true);
-        try
+        string PublishSubtitles(string media)
         {
-            if (analysis is not null)
-            {
-                await using var input = process.StandardInput;
-                await input.WriteAsync(analysis.AsMemory(), cancellationToken);
-            }
-            await Task.WhenAll(readOutputTask, readErrorTask, process.WaitForExitAsync(cancellationToken));
-            cancellationToken.ThrowIfCancellationRequested();
-        }
-        catch
-        {
-            await StopProcessAsync(process);
-            throw;
-        }
-        if (process.ExitCode != 0)
-        {
-            var errorMessage = !string.IsNullOrWhiteSpace(lastError) ? lastError : errorOutput.Length == 0
-                ? $"O processo de download terminou com código {process.ExitCode}."
-                : $"Erro (Code {process.ExitCode}): {errorOutput.ToString().Trim()}";
-            throw new InvalidOperationException(session.FormatError(errorMessage));
-        }
-        finalPath = authoritativePath ?? finalPath;
-
-        if (convertMov)
-        {
-            var inputs = await ResolveMovInputsAsync(downloadedPaths, sourceDirectory, cancellationToken);
+            if (isAudioOnly || options.Subtitles.Length == 0 || !Directory.Exists(sourceDirectory)) return media;
             try
             {
-                return await ConvertMovInputsAsync(inputs, downloadedPaths, sourceDirectory, downloadDir,
+                // yt-dlp may emit the same language once for each selected stream.
+                var subtitle = Directory.EnumerateFiles(sourceDirectory, "*.srt")
+                    .FirstOrDefault(path => new FileInfo(path).Length > 0);
+                if (subtitle != null)
+                {
+                    var destination = Path.ChangeExtension(media, options.Subtitles + ".srt");
+                    NonOverwritingFilePublisher.Move(subtitle, destination, createAlternative: true);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                operationDirectory.Keep = true;
+                AppLogger.LogWarning("Could not move subtitles. The working folder was preserved.");
+            }
+            return media;
+        }
+
+        if (separateTracks)
+        {
+            var files = DownloadOutputResolver.GetProducedFiles(downloadedPaths, sourceDirectory);
+            if (files.Count != 2)
+            {
+                operationDirectory.Keep = true;
+                throw new InvalidDataException($"Faltou uma das faixas. Arquivos preservados em {sourceDirectory}");
+            }
+            try
+            {
+                if (convertMov)
+                {
+                    var result = await ConvertMovInputsAsync(new MovInputs(files[0], files[1], false), downloadedPaths,
+                        sourceDirectory, downloadDir, titleHint, overwriteExistingFiles, saveAsNewCopy, progress, cancellationToken);
+                    return PublishSubtitles(result);
+                }
+                var name = Path.GetFileNameWithoutExtension(files[0]);
+                if (name.EndsWith(".f" + formatId, StringComparison.Ordinal)) name = name[..^(formatId.Length + 2)];
+                finalPath = Path.Combine(sourceDirectory, name + ".mp4");
+                progress?.Report(new DownloadProgressInfo { Status = "Combinando vídeo e áudio…", Percentage = 99 });
+                await MediaTrackMuxer.CombineAsync(FfmpegPath, files[0], files[1], finalPath, cancellationToken);
+            }
+            catch (IOException) when (convertMov && !saveAsNewCopy && !overwriteExistingFiles && File.Exists(expectedPath))
+            {
+                throw new DownloadFileConflictException(expectedPath);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                operationDirectory.Keep = true;
+                throw new InvalidOperationException($"Falha ao combinar as faixas. Arquivos preservados em {sourceDirectory}", ex);
+            }
+        }
+        else if (convertMov)
+        {
+            try
+            {
+                var inputs = await ResolveMovInputsAsync(downloadedPaths, sourceDirectory, cancellationToken);
+                var output = await ConvertMovInputsAsync(inputs, downloadedPaths, sourceDirectory, downloadDir,
                     titleHint, overwriteExistingFiles, saveAsNewCopy, progress, cancellationToken);
+                return PublishSubtitles(output);
             }
             catch (IOException) when (!overwriteExistingFiles && !saveAsNewCopy && File.Exists(expectedPath))
             {
                 throw new DownloadFileConflictException(expectedPath);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                operationDirectory.Keep = true;
+                throw new InvalidOperationException($"Falha na conversão. Arquivos preservados em {sourceDirectory}", ex);
             }
         }
 
@@ -929,12 +1025,12 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         if (overwriteExistingFiles)
         {
             File.Move(resolvedPath, targetPath, overwrite: true);
-            return targetPath;
+            return PublishSubtitles(targetPath);
         }
 
         try
         {
-            return NonOverwritingFilePublisher.Move(resolvedPath, targetPath, saveAsNewCopy);
+            return PublishSubtitles(NonOverwritingFilePublisher.Move(resolvedPath, targetPath, saveAsNewCopy));
         }
         catch (IOException) when (!saveAsNewCopy && File.Exists(targetPath))
         {

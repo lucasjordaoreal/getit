@@ -16,6 +16,7 @@ public sealed partial class MainWindow : Window
     private bool _navigationInitialized;
     private uint _configuredDpi;
     private MainPage? _downloadPage;
+    private Services.WindowsDownloadStatus? _status;
 
     public MainWindow()
     {
@@ -25,10 +26,16 @@ public sealed partial class MainWindow : Window
         AppWindow.Changed += AppWindow_Changed;
         RootFrame.Navigated += (_, args) =>
         {
-            if (args.Content is MainPage page) _downloadPage = page;
+            if (args.Content is MainPage page && !ReferenceEquals(_downloadPage, page))
+            {
+                _status?.Dispose();
+                _downloadPage = page;
+                _status = new Services.WindowsDownloadStatus(this, page.ViewModel);
+            }
         };
         Closed += async (_, _) =>
         {
+            _status?.Dispose();
             AppWindow.Changed -= AppWindow_Changed;
             if (_downloadPage is not null)
                 await _downloadPage.ViewModel.ShutdownAsync();

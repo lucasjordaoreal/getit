@@ -9,6 +9,7 @@ public sealed class YouTubeSession : IDisposable
     private readonly string? _cookieFile;
     private readonly bool _isYouTube;
 
+    public bool Unavailable { get; private set; }
     public bool HasCookies => _cookieFile is not null;
 
     public YouTubeSession(string url, string? cookiesPath)
@@ -20,7 +21,13 @@ public sealed class YouTubeSession : IDisposable
 
         // yt-dlp writes the cookie jar back on exit. Isolate concurrent operations
         // and never give it the original file or cookies belonging to other sites.
-        var rows = ReadCookies(cookiesPath);
+        List<string> rows;
+        try { rows = ReadCookies(cookiesPath); }
+        catch (InvalidDataException)
+        {
+            Unavailable = true;
+            return;
+        }
         try
         {
             _cookieFile = Path.GetTempFileName();
@@ -87,6 +94,8 @@ public sealed class YouTubeSession : IDisposable
             error.Contains("cookie file", StringComparison.OrdinalIgnoreCase)))
             return error;
 
+        if (Unavailable)
+            return "O arquivo de cookies expirou ou não está disponível. Atualize-o em Configurações > Cookies do YouTube.";
         return HasCookies
             ? "O YouTube não aceitou a sessão. Verifique o acesso ao vídeo e atualize o arquivo em Configurações > Cookies do YouTube."
             : "O YouTube pediu login. Atualize o yt-dlp e tente novamente. Se necessário, selecione seu cookies.txt em Configurações > Cookies do YouTube.";

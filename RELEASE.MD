@@ -1,3 +1,32 @@
+# GetIt v0.1.3
+
+### Como usar
+
+- **Versão portátil** — baixe `GetIt-v0.1.3-win-x64.zip`, extraia a pasta inteira em um local gravável e abra `GetIt.exe`. Mantenha as bibliotecas e subpastas junto do executável.
+- **Instalação ou atualização** — execute `GetIt-Setup-v0.1.3.exe`. A fila salva, o histórico e as preferências continuam no perfil do Windows.
+- O pacote inclui yt-dlp 2026.12.12. Na primeira execução, o GetIt oferece a configuração de FFmpeg, FFprobe e Deno. Você também pode selecionar instalações existentes. O download dessas ferramentas exige internet.
+- Os executáveis não têm assinatura digital do editor. Os hashes para conferência estão no arquivo `GetIt-v0.1.3-SHA256SUMS.txt`.
+
+### Qualidade e áudio
+
+- Selecione uma resolução preferida de 360p a 4K ou use a melhor disponível. A fila mostra resolução, FPS, codec e estimativa de tamanho quando há dados suficientes.
+- O MP4 mantém o vídeo selecionado quando o áudio está em outra resolução. Se houver falha na combinação ou na conversão para MOV, o aplicativo indica onde preservou as faixas.
+- Escolha o idioma preferido, baixe legendas SRT disponíveis e inclua capa e metadados nos arquivos MP3.
+
+### Fila e desempenho
+
+- Em **Opções**, salve as preferências ou aplique o formato e a qualidade aos itens pendentes. É possível lembrar a última escolha usada.
+- Configure de um a quatro downloads simultâneos e limite a velocidade por transferência. Pause e retome a fila na mesma sessão. A retomada parcial depende do servidor. Conversões em andamento podem terminar durante a pausa.
+- Acompanhe o progresso global, a velocidade total e a previsão de término. Arraste itens para mudar a ordem antes de baixar e use **Limpar concluídos** para manter os pendentes.
+- Notificações de conclusão, progresso na barra de tarefas e opção de minimizar para a bandeja do Windows.
+- O GetIt reconhece links equivalentes do YouTube e valida os limites da fila antes de salvar.
+
+### YouTube e diagnóstico
+
+- A análise recente de vídeos públicos pode ser reaproveitada por até cinco minutos. Links expirados podem ser renovados e falhas temporárias têm novas tentativas com espera progressiva.
+- Cookies são opcionais e restritos ao YouTube. Se o site exigir login, selecione seu próprio arquivo no formato Netscape em **Configurações > Cookies do YouTube**. Não compartilhe esse arquivo. Arquivos locais ausentes ou sem cookies válidos permitem prosseguir sem sessão.
+- Use **Configurações > Executar diagnóstico das ferramentas** para verificar os componentes instalados. O GetIt reutiliza verificações bem-sucedidas enquanto os executáveis permanecem inalterados.
+
 # GetIt v0.1.2
 
 ### ✨ Novidades e melhorias:

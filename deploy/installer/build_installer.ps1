@@ -1,4 +1,5 @@
 # Script para publicar e gerar o instalador do GetIt automaticamente
+param([switch]$NoRestore)
 $ErrorActionPreference = "Stop"
 
 $repoRoot = (Get-Item (Join-Path $PSScriptRoot "..\..")).FullName
@@ -46,7 +47,7 @@ $requiredLicenseFiles = @(
     "THIRD_PARTY_NOTICES.md",
     "THIRD_PARTY_SOURCES.md",
     "texts\yt-dlp-UNLICENSE.txt",
-    "texts\yt-dlp-2026.08.19-THIRD-PARTY-LICENSES.txt",
+    "texts\yt-dlp-2026.12.12-THIRD-PARTY-LICENSES.txt",
     "texts\Deno-MIT-LICENSE.md",
     "texts\dotnet-runtime-LICENSE.TXT",
     "texts\dotnet-runtime-THIRD-PARTY-NOTICES.TXT",
@@ -107,25 +108,22 @@ if (-not $isccPath) {
     throw "Inno Setup não foi encontrado. Instale o Inno Setup 6 para gerar o instalador."
 }
 
-$publishDir = Join-Path $repoRoot "src\GetIt.App\bin\Release\net10.0-windows10.0.26100.0\win-x64\publish"
+# Build each release in a new output directory so stale files can never enter a package.
+$publishDir = Join-Path $repoRoot ("bin\release-stage\" + [guid]::NewGuid().ToString("N"))
 $publishedEngineDir = Join-Path $publishDir "Engine\Bin"
-$publishedLicenseDir = Join-Path $publishDir "Licenses"
-$staleEngineFiles = @($excludedEngineFiles + "help.txt")
-foreach ($fileName in $staleEngineFiles) {
-    $stalePath = Join-Path $publishedEngineDir $fileName
-    if (Test-Path -LiteralPath $stalePath -PathType Leaf) {
-        Remove-Item -LiteralPath $stalePath -Force
-    }
-}
-if (Test-Path -LiteralPath $publishedLicenseDir -PathType Container) {
-    Remove-Item -LiteralPath $publishedLicenseDir -Recurse -Force
-}
-
-Write-Host "=== Compilando e Publicando GetIt v$version (Release x64) ===" -ForegroundColor Cyan
-dotnet publish "src\GetIt.App\GetIt.App.csproj" -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PublishSingleFile=false -o "src\GetIt.App\bin\Release\net10.0-windows10.0.26100.0\win-x64\publish"
+$restoreArgs = @()
+if ($NoRestore) { $restoreArgs += "--no-restore" }
+Write-Host "=== Publicando GetIt v$version (Release x64) ===" -ForegroundColor Cyan
+dotnet publish "src\GetIt.App\GetIt.App.csproj" -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -p:IncludeSourceRevisionInInformationalVersion=false -o $publishDir @restoreArgs
 
 if ($LASTEXITCODE -ne 0) {
     throw "Falha ao publicar o projeto."
+}
+
+foreach ($page in @("App", "MainPage", "MainWindow", "HistoryPage", "SettingsPage")) {
+    if (!(Test-Path -LiteralPath (Join-Path $publishDir "$page.xbf") -PathType Leaf)) {
+        throw "Publicação incompleta. A página $page.xbf está ausente."
+    }
 }
 
 $missingPublishedLicenseFiles = @(
@@ -179,7 +177,7 @@ $outDir = Join-Path $repoRoot "bin\Installer"
 $setupPath = Join-Path $outDir "GetIt-Setup-v$version.exe"
 
 Write-Host "=== Gerando o Instalador via Inno Setup ($isccPath) ===" -ForegroundColor Green
-& $isccPath "/DMyAppVersion=$version" $issFile
+& $isccPath "/DMyAppVersion=$version" "/DMyPublishDir=$publishDir" $issFile
 if ($LASTEXITCODE -ne 0) {
     throw "Erro ao compilar o instalador com o Inno Setup."
 }
@@ -189,3 +187,14 @@ if (!(Test-Path -LiteralPath $setupPath -PathType Leaf) -or (Get-Item -LiteralPa
 
 Write-Host "`n[SUCESSO] Instalador gerado em:" -ForegroundColor Green
 Write-Host "  $setupPath`n" -ForegroundColor Yellow
+
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$portable = Join-Path $outDir "GetIt-v$version-win-x64.zip"
+$tempZip = "$publishDir.zip"
+[IO.Compression.ZipFile]::CreateFromDirectory($publishDir, $tempZip)
+Move-Item -LiteralPath $tempZip -Destination $portable -Force
+$hashes = foreach ($asset in @($setupPath, $portable)) {
+    (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant() + "  " + [IO.Path]::GetFileName($asset)
+}
+$hashes | Set-Content -LiteralPath (Join-Path $outDir "GetIt-v$version-SHA256SUMS.txt") -Encoding ASCII
+$hashes

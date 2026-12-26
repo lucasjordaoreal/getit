@@ -20,7 +20,19 @@ public static class MediaUrlPolicy
 
         // AbsoluteUri escapes quotation marks/spaces instead of passing them into process arguments.
         url = uri.AbsoluteUri;
-        return true;
+        return url.Length <= DownloadQueuePersistenceService.MaximumUrlLength;
+    }
+
+    public static string QueueKey(string url)
+    {
+        if (!IsYouTubeVideoUrl(url)) return url;
+        var uri = new Uri(url);
+        var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var id = uri.Host == "youtu.be" || parts.Length == 2
+            ? parts[^1]
+            : uri.Query.TrimStart('?').Split('&').First(part => part.StartsWith("v=", StringComparison.Ordinal) && part.Length > 2)[2..];
+        return id.Length == 11 && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
+            ? $"youtube:{id}" : url;
     }
 
     public static bool IsYouTubeVideoUrl(string? text)

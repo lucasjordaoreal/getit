@@ -38,18 +38,17 @@ public sealed class DownloadQueueService
 
             try
             {
-                foreach (var item in queue.ToList())
+                var token = _globalCts.Token;
+                var pending = new Queue<DownloadItemViewModel>(queue.Where(
+                    item => item.HasMetadata && !item.IsDownloadComplete && !item.IsDownloading));
+                var workers = Math.Min(pending.Count, SettingsService.LoadSettings().Downloads.Parallelism);
+                // Keep all collection and property updates on the UI dispatcher.
+                async Task WorkerAsync()
                 {
-                    if (_globalCts.Token.IsCancellationRequested)
-                    {
-                        break;
-                    }
-
-                    if (item.HasMetadata && !item.IsDownloadComplete && !item.IsDownloading)
-                    {
-                        await item.StartDownloadAsync(destinationFolder, _globalCts.Token);
-                    }
+                    while (!token.IsCancellationRequested && pending.TryDequeue(out var item))
+                        await item.StartDownloadAsync(destinationFolder, token);
                 }
+                await Task.WhenAll(Enumerable.Range(0, workers).Select(_ => WorkerAsync()));
             }
             finally
             {

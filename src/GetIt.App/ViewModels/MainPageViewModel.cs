@@ -63,6 +63,142 @@ public partial class MainPageViewModel : ObservableObject
     [ObservableProperty]
     public partial DownloadPresetOption? SelectedDownloadPreset { get; set; } = DownloadPresetPolicy.Options[0];
 
+    public DownloadOptions Options { get; private set; } = new();
+    private bool _applying;
+    private int _completedAtStart;
+    private long _started;
+    private DownloadItemViewModel? _lastEdited;
+    public event Action<string>? Finished;
+
+    public void SetOptions(DownloadOptions options, bool applyAll, bool persist = true)
+    {
+        options.Normalize();
+        _applying = true;
+        try
+        {
+            Options = options;
+            _lastEdited = null;
+            var preset = options.Format switch
+            {
+                "MP4" => DownloadPreset.VideoMp4,
+                "MP3" when options.Bitrate == "320" => DownloadPreset.AudioMp3,
+                "FLAC" => DownloadPreset.AudioFlac,
+                _ => DownloadPreset.Custom
+            };
+            SelectedDownloadPreset = AvailableDownloadPresets.First(p => p.Preset == preset);
+            if (applyAll)
+                foreach (var item in DownloadQueue.Where(i => !i.IsDownloadComplete))
+                    item.ApplyDefaults(options);
+            if (persist) SaveOptions();
+        }
+        finally { _applying = false; }
+    }
+
+    private void SaveOptions()
+    {
+        try { SettingsService.UpdateSettings(settings => settings.Downloads = Options); }
+        catch (JsonFilePersistenceException) { InputError = "Não foi possível salvar as preferências."; }
+    }
+
+    partial void OnSelectedDownloadPresetChanged(DownloadPresetOption? value)
+    {
+        if (_applying || _isInitializing || value is null || value.Preset == DownloadPreset.Custom) return;
+        var defaults = DownloadPresetPolicy.GetDefaults(value.Preset);
+        Options.Format = defaults.Format.ToString().ToUpperInvariant();
+        if (defaults.AudioBitrate != null) Options.Bitrate = defaults.AudioBitrate;
+        _lastEdited = null;
+        SaveOptions();
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PauseText))]
+    [NotifyPropertyChangedFor(nameof(TransferSummary))]
+    public partial bool IsPaused { get; set; }
+    public string PauseText => IsPaused ? "Retomar" : "Pausar";
+
+    [RelayCommand]
+    private void TogglePause()
+    {
+        if (!IsDownloadingAll || IsCancelling || _downloadService is not DownloadService service) return;
+        if (IsPaused) service.Transfers.Resume();
+        else service.Transfers.Pause();
+        IsPaused = service.Transfers.Paused;
+    }
+
+    public double TotalProgress => DownloadQueue.Count == 0 ? 0 :
+        DownloadQueue.Average(i => i.IsDownloadComplete ? 100 : i.IsDownloading ? Math.Clamp(i.Progress, 0, 99) : 0);
+
+    public string TransferSummary
+    {
+        get
+        {
+            if (IsPaused) return "Fila pausada · conversões em andamento podem terminar";
+            var speed = 0d;
+            foreach (var item in DownloadQueue.Where(i => i.IsDownloading))
+            {
+                var parts = item.Speed.Split(' ');
+                if (parts.Length == 2 && double.TryParse(parts[0], out var value))
+                    speed += value * (parts[1] switch { "GB/s" => 1000, "MB/s" => 1, "KB/s" => .001, _ => .000001 });
+            }
+            var percent = TotalProgress;
+            var baseline = 100d * _completedAtStart / Math.Max(1, DownloadQueue.Count);
+            var eta = "";
+            if (percent > baseline + 0.1 && percent < 100)
+            {
+                var seconds = (Environment.TickCount64 - _started) / 1000d * (100 - percent) / (percent - baseline);
+                eta = $"  ·  ≈ {TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 86399)):g} restantes";
+            }
+            return $"{percent:F0}%  ·  {speed:N2} MB/s{eta}";
+        }
+    }
+
+    private void FinishTransfers()
+    {
+        if (_downloadService is DownloadService service) service.Transfers.Resume();
+        IsPaused = false;
+        var notify = !IsCancelling && !_isShuttingDown && Options.Notify;
+        IsDownloadingAll = false;
+        IsCancelling = false;
+        _queueOperationFinished?.TrySetResult();
+        _queueOperationFinished = null;
+        if (notify)
+        {
+            var completed = DownloadQueue.Count(i => i.IsDownloadComplete) - _completedAtStart;
+            Finished?.Invoke($"{completed} concluído(s) nesta execução. {DownloadQueue.Count(i => i.IsError)} erro(s) na fila.");
+        }
+    }
+
+    private void StartTransfers()
+    {
+        _started = Environment.TickCount64;
+        _completedAtStart = DownloadQueue.Count(i => i.IsDownloadComplete);
+        if (Options.Remember && _lastEdited is { } item && DownloadQueue.Contains(item))
+        {
+            var preferences = item.CaptureQueuePreferences();
+            Options.Format = preferences.Format;
+            Options.Bitrate = preferences.AudioBitrate;
+            SetOptions(Options, false);
+        }
+        IsCancelling = false;
+        IsDownloadingAll = true;
+        _queueOperationFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        NotifyProgress();
+    }
+
+    private void NotifyProgress()
+    {
+        OnPropertyChanged(nameof(TotalProgress));
+        OnPropertyChanged(nameof(TransferSummary));
+    }
+
+    private bool HasRoom(int count)
+    {
+        if (DownloadQueue.Count(i => !i.IsDownloadComplete) + count <= DownloadQueuePersistenceService.MaximumItems)
+            return true;
+        InputError = $"O limite é de {DownloadQueuePersistenceService.MaximumItems} itens pendentes. Remova itens ou adicione um lote menor.";
+        return false;
+    }
+
     public bool IsQueuePersistenceEnabled { get; private set; }
 
     [ObservableProperty]
@@ -155,6 +291,7 @@ public partial class MainPageViewModel : ObservableObject
         _dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         DownloadQueue.CollectionChanged += DownloadQueue_CollectionChanged;
         var settings = SettingsService.LoadSettings();
+        SetOptions(settings.Downloads, false, false);
         IsQueuePersistenceEnabled = settings.RestoreQueueOnStartup;
         SettingsService.QueuePersistenceSettingChanged += QueuePersistenceSettingChanged;
         DownloadFolder = string.IsNullOrEmpty(settings.LastDownloadFolder)
@@ -265,7 +402,7 @@ public partial class MainPageViewModel : ObservableObject
             InputError = "Digite um endereço válido começando com https:// ou http://.";
             return;
         }
-        if (DownloadQueue.Any(item => string.Equals(item.Url, link, StringComparison.Ordinal)))
+        if (DownloadQueue.Any(item => MediaUrlPolicy.QueueKey(item.Url) == MediaUrlPolicy.QueueKey(link)))
         {
             InputError = "Este link já foi adicionado à fila.";
             return;
@@ -297,6 +434,7 @@ public partial class MainPageViewModel : ObservableObject
     {
         if (_isShuttingDown || IsDownloadingAll)
             return;
+        if (!HasRoom(1)) return;
         Url = string.Empty;
         var item = CreateQueueItem(link);
         _ = FetchMetadataAndRefreshEngineAsync(item);
@@ -379,6 +517,7 @@ public partial class MainPageViewModel : ObservableObject
                 return true;
             }
 
+            if (!HasRoom(resolved.Urls.Count)) return true;
             var addedItems = resolved.Urls.Select(CreateQueueItem).ToList();
             Url = string.Empty;
             InputError = resolved.DuplicateCount > 0 || resolved.UnavailableCount > 0
@@ -470,6 +609,7 @@ public partial class MainPageViewModel : ObservableObject
             return 0;
         }
 
+        if (!HasRoom(readyUrls.Count)) return 0;
         var addedItems = new List<DownloadItemViewModel>(readyUrls.Count);
         foreach (var url in readyUrls)
             addedItems.Add(CreateQueueItem(url));
@@ -482,7 +622,7 @@ public partial class MainPageViewModel : ObservableObject
     private DownloadItemViewModel CreateQueueItem(string link)
     {
         var item = new DownloadItemViewModel(link, _downloadService);
-        item.ApplyPreset(SelectedDownloadPreset?.Preset ?? DownloadPreset.VideoMp4);
+        item.ApplyDefaults(Options);
         item.OnRemoveRequested = i => DownloadQueue.Remove(i);
         item.OnRetryDownloadRequested = RetryDownloadAsync;
         DownloadQueue.Add(item);
@@ -494,19 +634,14 @@ public partial class MainPageViewModel : ObservableObject
         if (_isShuttingDown || IsDownloadingAll)
             return;
 
-        IsCancelling = false;
-        IsDownloadingAll = true;
-        _queueOperationFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        StartTransfers();
         try
         {
             await _queueService.RetryItemAsync(DownloadQueue, item, DownloadFolder, saveAsNewCopy);
         }
         finally
         {
-            IsDownloadingAll = false;
-            IsCancelling = false;
-            _queueOperationFinished.TrySetResult();
-            _queueOperationFinished = null;
+            FinishTransfers();
         }
     }
 
@@ -544,6 +679,8 @@ public partial class MainPageViewModel : ObservableObject
 
     private void Item_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (IsDownloadingAll && e.PropertyName is nameof(DownloadItemViewModel.Progress) or nameof(DownloadItemViewModel.Speed)
+            or nameof(DownloadItemViewModel.IsDownloading) or nameof(DownloadItemViewModel.IsDownloadComplete)) NotifyProgress();
         if (e.PropertyName is nameof(DownloadItemViewModel.IsFetching) or nameof(DownloadItemViewModel.HasMetadata)
             or nameof(DownloadItemViewModel.IsDownloadComplete) or nameof(DownloadItemViewModel.IsDownloading)
             or nameof(DownloadItemViewModel.IsError)) NotifyQueueStateChanged();
@@ -557,7 +694,16 @@ public partial class MainPageViewModel : ObservableObject
             or nameof(DownloadItemViewModel.IsFlacSelected)
             or nameof(DownloadItemViewModel.SelectedFormat)
             or nameof(DownloadItemViewModel.SelectedAudioBitrate))
+        {
+            if (!_applying && sender is DownloadItemViewModel { IsFetching: false, HasMetadata: true, CanEditQueue: true } item)
+            {
+                _lastEdited = item;
+                if (Options.Remember && e.PropertyName == nameof(DownloadItemViewModel.SelectedFormat) &&
+                    item.SelectedFormat?.Height is int height && DownloadOptions.Heights.Contains(height))
+                    Options.Height = height;
+            }
             ScheduleQueueSave();
+        }
     }
 
     private void NotifyQueueStateChanged()
@@ -575,7 +721,7 @@ public partial class MainPageViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanClearQueue))]
     private void ClearQueue()
     {
-        if (CanClearQueue) _queueService.ClearQueue(DownloadQueue);
+        if (CanClearQueue) { _lastEdited = null; _queueService.ClearQueue(DownloadQueue); }
     }
 
     [RelayCommand(CanExecute = nameof(CanChangeFolder))]
@@ -605,16 +751,11 @@ public partial class MainPageViewModel : ObservableObject
     private async Task DownloadAllAsync()
     {
         if (!CanStartDownloads) return;
-        IsCancelling = false;
-        IsDownloadingAll = true;
-        _queueOperationFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        StartTransfers();
         try { await _queueService.DownloadAllAsync(DownloadQueue, DownloadFolder); }
         finally
         {
-            IsDownloadingAll = false;
-            IsCancelling = false;
-            _queueOperationFinished.TrySetResult();
-            _queueOperationFinished = null;
+            FinishTransfers();
         }
     }
 
@@ -680,7 +821,7 @@ public partial class MainPageViewModel : ObservableObject
         var restoredItems = new List<(DownloadItemViewModel Item, PersistedQueueItem Preferences)>();
         foreach (var preferences in snapshot.Items)
         {
-            if (DownloadQueue.Any(item => string.Equals(item.Url, preferences.Url, StringComparison.Ordinal)))
+            if (DownloadQueue.Any(item => MediaUrlPolicy.QueueKey(item.Url) == MediaUrlPolicy.QueueKey(preferences.Url)))
                 continue;
 
             var item = CreateQueueItem(preferences.Url);

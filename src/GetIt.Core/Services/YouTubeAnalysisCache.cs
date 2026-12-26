@@ -6,7 +6,8 @@ namespace GetIt_App.Services;
 // Signed media URLs are short-lived. Never persist them or reuse them on retry.
 public sealed class YouTubeAnalysisCache
 {
-    private const int MaxEntries = 8;
+    private const int MaxEntries = BatchUrlPolicy.MaximumLinks;
+    private const int MaxCharacters = 32 * 1024 * 1024;
     private readonly Dictionary<string, (DateTimeOffset Created, string Json)> _entries = new();
 
     public void Remember(string url, JsonElement info, string json, DateTimeOffset now)
@@ -21,7 +22,11 @@ public sealed class YouTubeAnalysisCache
                 formats.GetArrayLength() == 0)
                 return;
 
-            if (_entries.Count >= MaxEntries)
+            foreach (var key in _entries.Where(pair => now - pair.Value.Created >= TimeSpan.FromMinutes(5))
+                .Select(pair => pair.Key).ToArray())
+                _entries.Remove(key);
+
+            while (_entries.Count >= MaxEntries || _entries.Values.Sum(entry => entry.Json.Length) + json.Length > MaxCharacters)
                 _entries.Remove(_entries.MinBy(entry => entry.Value.Created).Key);
             _entries[url] = (now, json);
         }

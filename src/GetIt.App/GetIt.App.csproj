@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.1.2</Version>
+    <Version>0.1.3</Version>
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
     <OutputType>WinExe</OutputType>
@@ -119,7 +119,7 @@
     <ThirdPartyLicenseFile Include="..\..\licenses\THIRD_PARTY_NOTICES.md" />
     <ThirdPartyLicenseFile Include="..\..\licenses\THIRD_PARTY_SOURCES.md" />
     <ThirdPartyLicenseFile Include="..\..\licenses\texts\yt-dlp-UNLICENSE.txt" />
-    <ThirdPartyLicenseFile Include="..\..\licenses\texts\yt-dlp-2026.08.19-THIRD-PARTY-LICENSES.txt" />
+    <ThirdPartyLicenseFile Include="..\..\licenses\texts\yt-dlp-2026.12.12-THIRD-PARTY-LICENSES.txt" />
     <ThirdPartyLicenseFile Include="..\..\licenses\texts\Deno-MIT-LICENSE.md" />
     <ThirdPartyLicenseFile Include="..\..\licenses\texts\dotnet-runtime-LICENSE.TXT" />
     <ThirdPartyLicenseFile Include="..\..\licenses\texts\dotnet-runtime-THIRD-PARTY-NOTICES.TXT" />
@@ -145,6 +145,14 @@
     <ThirdPartyLicenseFile Include="..\..\licenses\texts\Microsoft-WindowsAppSDK-WinUI-2.1.0-license.txt" />
     <ThirdPartyLicenseFile Include="..\..\licenses\texts\Microsoft-WindowsAppSDK-WinUI-2.1.0-NOTICE.txt" />
   </ItemGroup>
+
+  <!-- A self-contained unpackaged WinUI build loads its compiled XAML next to GetIt.exe. -->
+  <Target Name="PublishWinUiPages" AfterTargets="MoveDependencies">
+    <ItemGroup>
+      <CompiledPage Include="$(TargetDir)App.xbf;$(TargetDir)MainWindow.xbf;$(TargetDir)MainPage.xbf;$(TargetDir)SettingsPage.xbf;$(TargetDir)HistoryPage.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CompiledPage)" DestinationFolder="$(PublishDir)" />
+  </Target>
 
   <Target Name="CopyThirdPartyLicenseDocumentsToBuildOutput" AfterTargets="Build">
     <Copy

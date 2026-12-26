@@ -82,7 +82,7 @@ public static class PlaylistPreviewPolicy
         ArgumentNullException.ThrowIfNull(queuedUrls);
 
         var selected = selectedPositions.ToHashSet();
-        var queued = queuedUrls.ToHashSet(StringComparer.Ordinal);
+        var queued = queuedUrls.Select(MediaUrlPolicy.QueueKey).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var urls = new List<string>();
         var duplicates = 0;
@@ -99,7 +99,8 @@ public static class PlaylistPreviewPolicy
                 continue;
             }
 
-            if (queued.Contains(video.Url) || !seen.Add(video.Url))
+            var key = MediaUrlPolicy.QueueKey(video.Url);
+            if (queued.Contains(key) || !seen.Add(key))
             {
                 duplicates++;
                 continue;

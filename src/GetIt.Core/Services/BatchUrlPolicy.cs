@@ -31,7 +31,7 @@ public static class BatchUrlPolicy
     {
         ArgumentNullException.ThrowIfNull(queuedUrls);
 
-        var queued = new HashSet<string>(queuedUrls, StringComparer.Ordinal);
+        var queued = new HashSet<string>(queuedUrls.Select(MediaUrlPolicy.QueueKey), StringComparer.Ordinal);
         var seenInBatch = new HashSet<string>(StringComparer.Ordinal);
         var entries = new List<BatchUrlEntry>(MaximumLinks);
         var nonEmptyLineCount = 0;
@@ -54,13 +54,14 @@ public static class BatchUrlPolicy
                 continue;
             }
 
-            if (queued.Contains(normalized))
+            var key = MediaUrlPolicy.QueueKey(normalized);
+            if (queued.Contains(key))
             {
                 entries.Add(new BatchUrlEntry(lineNumber, trimmed, normalized, BatchUrlStatus.AlreadyInQueue));
                 continue;
             }
 
-            if (!seenInBatch.Add(normalized))
+            if (!seenInBatch.Add(key))
             {
                 entries.Add(new BatchUrlEntry(lineNumber, trimmed, normalized, BatchUrlStatus.DuplicateInBatch));
                 continue;
