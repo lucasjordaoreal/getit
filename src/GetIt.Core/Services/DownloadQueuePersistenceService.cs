@@ -66,7 +66,7 @@ public sealed class DownloadQueuePersistenceService
                 continue;
             }
 
-            if (!seenUrls.Add(normalized))
+            if (!seenUrls.Add(MediaUrlPolicy.QueueKey(normalized)))
             {
                 skippedItems++;
                 continue;

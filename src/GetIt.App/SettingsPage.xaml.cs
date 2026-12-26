@@ -156,6 +156,46 @@ public sealed partial class SettingsPage : Page
     private void PersistenceStatusInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) =>
         SettingsService.AcknowledgeLoadWarning();
 
+    private async void RunDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        DiagnosticsResult.Severity = InfoBarSeverity.Informational;
+        DiagnosticsResult.Message = "Verificando o yt-dlp, FFmpeg, FFprobe, Deno e a sessão do YouTube…";
+        DiagnosticsResult.IsOpen = true;
+        try
+        {
+            var token = _pageLifetime?.Token ?? CancellationToken.None;
+            var settings = SettingsService.LoadSettings();
+            var path = DownloadService.ResolveBinPath();
+            var messages = new System.Collections.Generic.List<string>();
+            try { messages.Add($"yt-dlp {await _ytDlpUpdater.GetInstalledVersionAsync(token)}"); }
+            catch (Exception error) when (error is not OperationCanceledException) { messages.Add("yt-dlp indisponível"); }
+            var ff = await FfmpegEngineValidator.ValidateDirectoryAsync(
+                string.IsNullOrWhiteSpace(settings.FfmpegBinPath) ? path : settings.FfmpegBinPath, token);
+            var deno = await DenoEngineValidator.ValidateDirectoryAsync(
+                string.IsNullOrWhiteSpace(settings.DenoBinPath) ? path : settings.DenoBinPath, token);
+            messages.Add(ff.Count == 0 ? "FFmpeg e FFprobe disponíveis" : string.Join("\n", ff.Select(i => i.Reason)));
+            messages.Add(deno.Count == 0 ? "Deno disponível" : string.Join("\n", deno.Select(i => i.Reason)));
+            var ok = ff.Count == 0 && deno.Count == 0 && messages[0] != "yt-dlp indisponível";
+            if (string.IsNullOrWhiteSpace(settings.YouTubeCookiesPath)) messages.Add("YouTube sem cookies configurados");
+            else
+            {
+                try { YouTubeSession.Validate(settings.YouTubeCookiesPath); messages.Add("Arquivo de cookies legível. Login não verificado."); }
+                catch (InvalidDataException ex) { messages.Add(ex.Message); ok = false; }
+            }
+            DiagnosticsResult.Severity = ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning;
+            DiagnosticsResult.Message = string.Join(Environment.NewLine, messages);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            DiagnosticsResult.Severity = InfoBarSeverity.Error;
+            DiagnosticsResult.Message = ex.Message;
+        }
+        finally { button.IsEnabled = true; }
+    }
+
     private async void SelectFfmpegFolder_Click(object sender, RoutedEventArgs e)
     {
         if (_ffmpegBusy) return;

@@ -2,6 +2,14 @@
 
 GetIt é um aplicativo Windows para download de mídia, com foco em confiabilidade, boa experiência de uso e estrutura de manutenção profissional. O produto combina interface WinUI 3, downloads via yt-dlp e gestão de fila, histórico e configurações em uma solução que foi preparada para evolução contínua e distribuição.
 
+## GetIt 0.1.3
+
+A [versão 0.1.3](https://github.com/lucasjordaoreal/getit/releases/tag/0.1.3) oferece o instalador e um ZIP para Windows x64. Para usar a edição portátil, extraia o ZIP inteiro e abra `GetIt.exe`. As preferências e o histórico continuam no perfil do usuário. Consulte as [notas da versão](RELEASE.MD).
+
+Em **Opções**, configure formato, resolução, idioma, legenda SRT, limite de velocidade em KiB/s por transferência e até quatro downloads simultâneos. **Aplicar à fila** atualiza itens pendentes. A pausa preserva os arquivos parciais durante a sessão quando o servidor aceita retomada. A restauração após fechar o app recupera links e preferências.
+
+Os cookies do YouTube são opcionais. O GetIt salva o caminho escolhido e prepara uma cópia temporária filtrada por operação. Nunca envie o arquivo de cookies com relatórios de erro. Em **Configurações**, use o diagnóstico para verificar as ferramentas e a leitura do arquivo.
+
 ## Visão do produto
 
 - Download de vídeos e áudios em MP3, WAV e FLAC, com qualidade configurável para MP3
@@ -80,7 +88,7 @@ A solução está preparada para builds reproducíveis com suporte a publicaçã
 - testes
 - validação de formatação estática
 
-Para empacotamento e distribuição, `deploy/installer/` contém os scripts do instalador. Os binários da engine não são incluídos no repositório, portanto um clone limpo precisa receber `yt-dlp.exe` separadamente. O instalador inclui somente o `yt-dlp.exe` empacotado; FFmpeg, FFprobe, FFplay, Node.js e Deno são excluídos. O aplicativo pode baixar FFmpeg/FFprobe e Deno diretamente dos releases oficiais fixos após consentimento explícito, para `%LOCALAPPDATA%\GetIt\Tools`, verificando SHA-256 antes de extrair e executar. Isso não constitui aprovação jurídica das condições do fornecedor.
+Para empacotamento e distribuição, `deploy/installer/` contém os scripts do instalador. Os binários da engine não são incluídos no repositório, portanto um clone limpo precisa receber `yt-dlp.exe` separadamente. O instalador e o ZIP incluem apenas o `yt-dlp.exe` entre os executáveis da engine; FFmpeg, FFprobe, FFplay, Node.js e Deno são excluídos. O aplicativo pode baixar FFmpeg/FFprobe e Deno diretamente dos releases oficiais fixos após consentimento explícito, para `%LOCALAPPDATA%\GetIt\Tools`, verificando SHA-256 antes de extrair e executar. Isso não constitui aprovação jurídica das condições do fornecedor.
 
 Os avisos e textos de licença ficam em `licenses/` e são copiados para `Licenses/` na publicação; a pasta também pode conter textos de licença arquivados de runtimes externos, o que não significa que seus executáveis estejam no pacote. A página **Configurações > Sobre** abre essa pasta. Consulte [`licenses/THIRD_PARTY_NOTICES.md`](licenses/THIRD_PARTY_NOTICES.md) e [`licenses/THIRD_PARTY_SOURCES.md`](licenses/THIRD_PARTY_SOURCES.md) para as versões, origens, hashes, licenças declaradas e pendências dos componentes de download opcional.
 

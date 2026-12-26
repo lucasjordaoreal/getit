@@ -7,6 +7,8 @@ namespace GetIt_App.Services;
 
 public class AppSettings
 {
+    public DownloadOptions Downloads { get; set; } = new();
+
     public string LastDownloadFolder { get; set; } = string.Empty;
 
     public string FfmpegBinPath { get; set; } = string.Empty;
@@ -50,6 +52,8 @@ public static class SettingsService
         {
             var result = Store.Load(CreateDefaultSettings);
             SetRecoveryWarning(result.WasRecovered);
+            result.Value.Downloads ??= new();
+            result.Value.Downloads.Normalize();
             return result.Value;
         }
         catch (JsonFilePersistenceException exception)

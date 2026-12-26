@@ -1,6 +1,6 @@
 # GetIt — fontes correspondentes e gate de redistribuição
 
-**Composição do instalador 0.1.2:** somente `yt-dlp.exe` é empacotado dentre os runtimes de mídia/JS. FFmpeg/FFprobe e Deno podem ser baixados diretamente de releases fixos dos fornecedores após consentimento explícito; FFplay e Node não são distribuídos nem baixados. Isso reduz a distribuição pelo instalador GetIt, mas não é tratado como isenção jurídica automática para o fluxo de aquisição. O pacote de licenças oficial incorporado ao yt-dlp foi extraído e preservado.
+**Composição do instalador 0.1.3:** somente `yt-dlp.exe` é empacotado dentre os runtimes de mídia/JS. FFmpeg/FFprobe e Deno podem ser baixados diretamente de releases fixos dos fornecedores após consentimento explícito; FFplay e Node não são distribuídos nem baixados. Isso reduz a distribuição pelo instalador GetIt, mas não é tratado como isenção jurídica automática para o fluxo de aquisição. O pacote de licenças oficial incorporado ao yt-dlp foi extraído e preservado.
 
 Esta mudança não declara conformidade jurídica geral. O consentimento informa a origem, hash, licença declarada e as lacunas de fontes/notices conhecidas; GetIt não hospeda os arquivos nem os inclui no instalador. O fluxo não substitui aconselhamento jurídico nem resolve as obrigações do publicador upstream.
 
@@ -15,7 +15,7 @@ O programa baixa os ZIPs diretamente dessas URLs, valida o SHA-256 inteiro antes
 
 ### yt-dlp EJS
 
-A [documentação oficial EJS do yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/EJS) informa que executáveis oficiais PyInstaller (incluindo `yt-dlp.exe`) já incluem `yt-dlp-ejs`. A versão empacotada pelo GetIt é a release oficial `2026.08.19`, cujo agregado de licenças está em `texts/yt-dlp-2026.08.19-THIRD-PARTY-LICENSES.txt`. Portanto, o aplicativo não baixa nem executa scripts EJS externos; Deno é fornecido como runtime para os scripts já presentes no yt-dlp.
+A [documentação oficial EJS do yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/EJS) informa que executáveis oficiais PyInstaller (incluindo `yt-dlp.exe`) já incluem `yt-dlp-ejs`. A versão empacotada pelo GetIt é a release oficial `2026.12.12`, cujo agregado de licenças está em `texts/yt-dlp-2026.12.12-THIRD-PARTY-LICENSES.txt`. Portanto, o aplicativo não baixa nem executa scripts EJS externos; Deno é fornecido como runtime para os scripts já presentes no yt-dlp.
 
 ## Gyan existente (não redistribuída)
 
@@ -56,7 +56,7 @@ O snapshot BtbN inclui variantes, scripts, recipes e patches. Por exemplo, as re
 2. Fontes completas correspondentes e configuração/logs efetivos do build.
 3. Ambiente de compilação imutável e sua proveniência; os registros consultados usam referências mutáveis (`latest`) e não fecham a revisão dos pacotes de build.
 
-Esses materiais continuam necessários antes de qualquer futura redistribuição da BtbN, mas não bloqueiam uma publicação que comprovadamente exclua seus binários. **Não foi criado** `GetIt-Third-Party-Sources-v0.1.2.zip`; os snapshots de investigação não são um pacote de fontes correspondente.
+Esses materiais continuam necessários antes de qualquer futura redistribuição da BtbN, mas não bloqueiam uma publicação que comprovadamente exclua seus binários. **Não foi criado** `GetIt-Third-Party-Sources-v0.1.3.zip`; os snapshots de investigação não são um pacote de fontes correspondente.
 
 ### Solicitação técnica sugerida à BtbN
 
@@ -92,7 +92,7 @@ Thank you.
 
 - A documentação da BtbN para a build Windows selecionada estabelece Windows 10 22H2 (build 19045) ou posterior como mínimo suportado. A execução funcional conhecida para o GetIt ocorreu em Windows 11; não houve teste em VM Windows 10 22H2.
 - O `GetIt.App.csproj` declara `TargetPlatformMinVersion=10.0.17763.0`; `Package.appxmanifest` também usa 17763. Como o app é publicado unpackaged (`WindowsPackageType=None`), esse manifesto MSIX não é, sozinho, uma barreira de instalação do Inno Setup. O `app.manifest` declara compatibilidade geral com Windows 10, não um build mínimo.
-- O instalador Inno Setup não declara `MinVersion`, e o atualizador não filtra releases por versão do Windows. A versão 0.1.1 pode oferecer o instalador 0.1.2 antes de qualquer rejeição do sistema.
+- O instalador Inno Setup não declara `MinVersion`, e o atualizador não filtra releases por versão do Windows. A versão 0.1.1 pode oferecer o instalador 0.1.3 antes de qualquer rejeição do sistema.
 - A documentação oficial do .NET 10 consultada enumera Windows 11 e versões/edições Windows 10 LTSC/Enterprise específicas; Windows 10 22H2 geral não aparece como configuração suportada. Assim, não há atualmente um piso Windows 10 comum que esteja documentado como suportado tanto pelo .NET 10 quanto pela build BtbN selecionada. Windows 10 22H2 pode funcionar, mas isso não foi comprovado como configuração suportada pelo conjunto GetIt/.NET/Windows App SDK.
 - O projeto usa `Microsoft.WindowsAppSDK` 2.1.3; a documentação oficial de release consultada era da linha 1.8, não dessa versão. Portanto, ela não comprova o piso exato do pacote usado pelo GetIt.
 - Windows 10 1809 LTSC e 21H2 LTSC podem continuar dentro de ciclos de suporte Microsoft próprios, mas ficam abaixo do mínimo declarado pela BtbN. Se o produto adotar 22H2 como mínimo, essas edições deixarão de ser aceitas pelo GetIt, mesmo que o ciclo de vida Microsoft ainda esteja ativo. Windows 10 22H2 Home/Pro/Enterprise geral encerrou o suporte regular em 14/10/2025; a continuidade de atualizações depende de ESU/edição e não deve ser presumida para todos os usuários.
@@ -106,11 +106,11 @@ Uma adoção futura exigiria avaliar, em conjunto, `GetIt.App.csproj`, `Package.
 
 - **Identificação e correspondência verificadas:** Deno Land Inc. / `denoland/deno`, tag `v2.7.1` (release de 25/02/2026). O executável local e o executável extraído do ZIP oficial x64 apresentam SHA-256 idêntico: `6C35A4C45D521B340E5CE78DFB25014E5B04894067B5E71C1180273FFA5B3792`. O ZIP `deno-x86_64-pc-windows-msvc.zip` foi obtido da release fixa e validado pelo digest oficial `94D71D4772436DE27A0495933CA4BAB7B6895992622B65BAEAF4B7995DAE1E69`; o arquivo `.sha256sum` oficial reporta o mesmo valor. `deno.exe --version` retorna 2.7.1, V8 14.5.201.2-rusty e TypeScript 5.9.2. A release ZIP contém apenas `deno.exe`, não um arquivo de avisos.
 - **Materiais upstream observados:** a tag resolve ao commit `1df618d969894353731981a17784816167ad82fb`, declara MIT e contém `Cargo.lock` (blob Git `b47ff84f6611bd8becfc921900f9ff799f87fd23`). Isso fixa manifestos de crates Rust, mas não é um inventário de licenças das dependências efetivamente ligadas: também é necessário resolver os metadados/licenças dos crates transitivos e documentar V8 e demais componentes C++ empacotados. Não foi encontrado um SBOM/arquivo oficial de notices associado ao asset.
-- **Limite de evidência e alternativa adotada:** não é seguro fabricar `Deno-THIRD-PARTY-NOTICES.txt` a partir apenas do `Cargo.lock` nem declarar completa a lista de dependências incorporadas sem verificar V8 e as licenças de cada componente. Por isso, o instalador 0.1.2 não inclui Deno. O app pode baixar o ZIP oficial 2.7.1 após consentimento, verifica o checksum da release, guarda `deno.exe` e a licença MIT em `%LOCALAPPDATA%\GetIt\Tools` e configura o PATH apenas para o processo yt-dlp. A ausência de Deno não bloqueia outros fluxos, mas extratores que exigem JavaScript precisam do runtime. A lacuna de notices Rust/V8 é divulgada; o MIT não é apresentado como notice suficiente para o binário completo.
+- **Limite de evidência e alternativa adotada:** não é seguro fabricar `Deno-THIRD-PARTY-NOTICES.txt` a partir apenas do `Cargo.lock` nem declarar completa a lista de dependências incorporadas sem verificar V8 e as licenças de cada componente. Por isso, o instalador 0.1.3 não inclui Deno. O app pode baixar o ZIP oficial 2.7.1 após consentimento, verifica o checksum da release, guarda `deno.exe` e a licença MIT em `%LOCALAPPDATA%\GetIt\Tools` e configura o PATH apenas para o processo yt-dlp. A ausência de Deno não bloqueia outros fluxos, mas extratores que exigem JavaScript precisam do runtime. A lacuna de notices Rust/V8 é divulgada; o MIT não é apresentado como notice suficiente para o binário completo.
 
-## yt-dlp 2026.08.19 — inventário de licença incluído
+## yt-dlp 2026.12.12 — inventário de licença incluído
 
-- O SHA-256 do EXE local coincide com o asset oficial da release. O `THIRD_PARTY_LICENSES.txt` oficial está embutido no executável PyInstaller e foi extraído do EXE; SHA-256 `5B7BC105C562B81B90D1A2CD5A8CC8B336EE107AE0AE81CE58450CD8B1BC2AD4`.
+- O SHA-256 do EXE local coincide com o asset oficial da release. O `THIRD_PARTY_LICENSES.txt` oficial está embutido no executável PyInstaller e foi obtido da tag oficial; SHA-256 `510233B06AB5222B087D3384AC82EE3F369FDE9991FB71E08175D88B72383584`.
 - O documento agrega as licenças de terceiros fornecidas pelos mantenedores, inclusive Python/PyInstaller, e informa que os fontes estão disponíveis nos projetos upstream ou podem ser solicitados a `maintainers@yt-dlp.org`.
 - `help.txt` não é copiado para a nova distribuição.
 

@@ -14,6 +14,9 @@ public class VideoMetadata
     [JsonPropertyName("thumbnail")]
     public string Thumbnail { get; set; } = string.Empty;
 
+    [JsonPropertyName("duration")]
+    public double? Duration { get; set; }
+
     [JsonPropertyName("duration_string")]
     public string DurationString { get; set; } = string.Empty;
 
@@ -51,6 +54,20 @@ public class VideoFormat
 
     [JsonPropertyName("fps")]
     public double? Fps { get; set; }
+
+    [JsonPropertyName("filesize")]
+    public double? FileSize { get; set; }
+
+    [JsonPropertyName("filesize_approx")]
+    public double? FileSizeApprox { get; set; }
+
+    [JsonPropertyName("tbr")]
+    public double? Bitrate { get; set; }
+
+    [JsonPropertyName("language")]
+    public string? Language { get; set; }
+
+    public double? Estimate(double? seconds) => FileSize ?? FileSizeApprox ?? Bitrate * seconds * 125;
 
     [JsonPropertyName("vcodec")]
     public string VideoCodec { get; set; } = string.Empty;

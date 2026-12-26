@@ -27,6 +27,23 @@ public sealed class DenoIntegrationFactAttribute : FactAttribute
 
 public class FfmpegVideoConverterTests(ITestOutputHelper output)
 {
+    [FfmpegIntegrationFact]
+    public async Task Muxer_PreservesVideoResolutionWhenAudioIsInALowerResolutionStream()
+    {
+        using var media = await TestMedia.CreateAsync();
+        var high = Path.Combine(media.Directory, "full.mp4");
+        var outputPath = Path.Combine(media.Directory, "result.mp4");
+        await RunAsync(media.Ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=s=1920x1080:d=0.8",
+            "-an", "-c:v", "libx264", high);
+        await MediaTrackMuxer.CombineAsync(media.Ffmpeg, high, media.Source, outputPath, CancellationToken.None);
+        var probe = await RunAsync(media.Ffprobe, "-v", "error", "-show_streams", "-of", "json", outputPath);
+        using var json = JsonDocument.Parse(probe);
+        var streams = json.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        Assert.Equal(2, streams.Length);
+        Assert.Equal(1080, streams[0].GetProperty("height").GetInt32());
+        Assert.Equal("audio", streams[1].GetProperty("codec_type").GetString());
+    }
+
     [DenoIntegrationFact]
     public async Task DenoEngineValidator_AcceptsTheConfiguredExternalRuntime()
     {
