@@ -13,6 +13,8 @@ public class AppSettings
 
     public string DenoBinPath { get; set; } = string.Empty;
 
+    public string YouTubeCookiesPath { get; set; } = string.Empty;
+
     /// <summary>
     /// User-chosen theme override. "Dark", "Light", or null (follow Windows).
     /// </summary>

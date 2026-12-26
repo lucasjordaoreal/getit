@@ -107,6 +107,19 @@
                             <InfoBar x:Name="DenoSettingsInfoBar" IsOpen="False" IsClosable="True" />
                         </StackPanel>
                         <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Cookies do YouTube" FontSize="17" FontWeight="SemiBold"
+                                       Foreground="{ThemeResource AppTextBrush}" />
+                            <TextBlock Text="Opcional. Se o YouTube pedir login, selecione um arquivo cookies.txt no formato Netscape. Ele dá acesso à sua sessão. Não o compartilhe."
+                                       FontSize="13" Foreground="{ThemeResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="YouTubeCookiesText" FontSize="13" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Button Content="Selecionar arquivo" Click="SelectYouTubeCookies_Click" MinHeight="40" />
+                                <Button x:Name="RemoveYouTubeCookiesButton" Content="Remover" Click="RemoveYouTubeCookies_Click" MinHeight="40" />
+                            </StackPanel>
+                            <InfoBar x:Name="YouTubeCookiesError" Severity="Error" IsOpen="False" />
+                        </StackPanel>
+                        <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
                         <StackPanel Spacing="12">
                             <TextBlock Text="Atualizações" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" />
                             <ToggleSwitch x:Name="AppAutoUpdateToggle" Header="Atualizar o GetIt automaticamente"

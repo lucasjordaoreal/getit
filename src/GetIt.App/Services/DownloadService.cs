@@ -75,6 +75,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
     }
 
     private static readonly SemaphoreSlim MetadataSlots = new(3, 3);
+    private readonly YouTubeAnalysisCache _analysis = new();
     private const string FinalPathMarker = "GETIT_FINAL_PATH:";
     private const string PostProcessingMarker = "GETIT_POSTPROCESSING:";
 
@@ -500,7 +501,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             "O yt-dlp deve estar disponível em Engine\\Bin.";
     }
 
-    private ProcessStartInfo CreateProcessStartInfo(IEnumerable<string> arguments)
+    private static ProcessStartInfo CreateProcessStartInfo(YouTubeSession session, IEnumerable<string> arguments)
     {
         var binPath = EngineBinPath;
         var ytdlpPath = Path.Combine(binPath, "yt-dlp.exe");
@@ -518,6 +519,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             StandardOutputEncoding = System.Text.Encoding.UTF8,
             StandardErrorEncoding = System.Text.Encoding.UTF8
         };
+        session.AddArguments(psi.ArgumentList);
         foreach (var argument in arguments) psi.ArgumentList.Add(argument);
         // Force yt-dlp to output UTF-8
         psi.Environment["PYTHONIOENCODING"] = "utf-8";
@@ -547,7 +549,8 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             var previewPlaylistItems = string.Join(
                 ",",
                 Enumerable.Range(1, PlaylistPreviewPolicy.MaximumPreviewItems + 1));
-            var processStartInfo = CreateProcessStartInfo(new[]
+            using var session = new YouTubeSession(url, SettingsService.LoadSettings().YouTubeCookiesPath);
+            var processStartInfo = CreateProcessStartInfo(session, new[]
             {
                 "--ignore-config", "--force-ipv4", "--yes-playlist", "--flat-playlist",
                 "--playlist-items", previewPlaylistItems,
@@ -576,7 +579,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
                 {
                     var message = string.IsNullOrWhiteSpace(errorOutput)
                         ? "Não foi possível ler esta playlist. Ela pode estar vazia, indisponível ou não ser compatível com o yt-dlp."
-                        : errorOutput.Trim();
+                        : session.FormatError(errorOutput.Trim());
                     throw new InvalidOperationException(message);
                 }
 
@@ -652,7 +655,8 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             }
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(90));
-            var processStartInfo = CreateProcessStartInfo(new[]
+            using var session = new YouTubeSession(url, SettingsService.LoadSettings().YouTubeCookiesPath);
+            var processStartInfo = CreateProcessStartInfo(session, new[]
             {
                 "--ignore-config", "--force-ipv4", "--no-playlist", "--playlist-items", "1",
                 "--no-warnings", "--socket-timeout", "20", "--retries", "2", "--extractor-retries", "1",
@@ -672,13 +676,16 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
                 if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(jsonOutput))
                     throw new InvalidOperationException(string.IsNullOrWhiteSpace(errorOutput)
                         ? "Não foi possível analisar o link. Verifique o endereço e tente novamente."
-                        : errorOutput.Trim());
+                        : session.FormatError(errorOutput.Trim()));
 
                 using var document = JsonDocument.Parse(jsonOutput);
                 if (document.RootElement.TryGetProperty("_type", out var type) && type.GetString() is "playlist" or "multi_video")
                     throw new InvalidOperationException("Adicione o link de um vídeo individual. Listas de reprodução não são adicionadas como um único item.");
-                return document.RootElement.Deserialize<VideoMetadata>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                var metadata = document.RootElement.Deserialize<VideoMetadata>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
                     ?? throw new InvalidOperationException("O site não retornou informações desta mídia.");
+                if (!session.HasCookies)
+                    _analysis.Remember(url, document.RootElement, jsonOutput, DateTimeOffset.UtcNow);
+                return metadata;
             }
             catch (OperationCanceledException)
             {
@@ -752,9 +759,25 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             "--no-simulate", "--progress", "--newline", "--progress-delta", "0.2",
             "--print", $"post_process:{PostProcessingMarker}%(id)s",
             "--print", $"after_move:{FinalPathMarker}%(filepath)s",
-            "-o", Path.Combine(sourceDirectory, convertMov ? "%(title)s.f%(format_id)s.%(ext)s" : "%(title)s.%(ext)s"), "--", url
+            "-o", Path.Combine(sourceDirectory, convertMov ? "%(title)s.f%(format_id)s.%(ext)s" : "%(title)s.%(ext)s")
         });
-        using var process = new Process { StartInfo = CreateProcessStartInfo(arguments) };
+        using var session = new YouTubeSession(url, SettingsService.LoadSettings().YouTubeCookiesPath);
+        var analysis = _analysis.Take(url, DateTimeOffset.UtcNow);
+        if (session.HasCookies) analysis = null;
+        var startInfo = CreateProcessStartInfo(session, arguments);
+        if (analysis is null)
+        {
+            startInfo.ArgumentList.Add("--");
+            startInfo.ArgumentList.Add(url);
+        }
+        else
+        {
+            startInfo.ArgumentList.Add("--load-info-json");
+            startInfo.ArgumentList.Add("-");
+            startInfo.RedirectStandardInput = true;
+            startInfo.StandardInputEncoding = new UTF8Encoding(false);
+        }
+        using var process = new Process { StartInfo = startInfo };
         cancellationToken.ThrowIfCancellationRequested();
         process.Start();
         using var registration = cancellationToken.Register(() => TerminateProcess(process));
@@ -862,6 +885,11 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         var readErrorTask = ReadProgressAsync(process.StandardError, true);
         try
         {
+            if (analysis is not null)
+            {
+                await using var input = process.StandardInput;
+                await input.WriteAsync(analysis.AsMemory(), cancellationToken);
+            }
             await Task.WhenAll(readOutputTask, readErrorTask, process.WaitForExitAsync(cancellationToken));
             cancellationToken.ThrowIfCancellationRequested();
         }
@@ -875,7 +903,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             var errorMessage = !string.IsNullOrWhiteSpace(lastError) ? lastError : errorOutput.Length == 0
                 ? $"O processo de download terminou com código {process.ExitCode}."
                 : $"Erro (Code {process.ExitCode}): {errorOutput.ToString().Trim()}";
-            throw new InvalidOperationException(errorMessage);
+            throw new InvalidOperationException(session.FormatError(errorMessage));
         }
         finalPath = authoritativePath ?? finalPath;
 
