@@ -467,8 +467,8 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         issues.AddRange(await YtCheck.CheckAsync([yt], async token =>
         {
             var issue = await DownloadEngineHealthCheck.CheckExecutableAsync(
-                "yt-dlp.exe", yt, ["--ignore-config", "--version"], token);
-            return issue is null ? [] : [issue];
+                "yt-dlp.exe", yt, new[] { "--ignore-config", "--version" }, token);
+            return issue is null ? Array.Empty<DownloadEngineIssue>() : new[] { issue };
         }, cancellationToken));
         if (includeFfmpeg || includeFfprobe)
         {
@@ -737,19 +737,19 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         var separateTracks = !isAudioOnly && !string.IsNullOrEmpty(companionId);
         var selector = companionId is null ? options.Selector(formatId, isAudioOnly, convertMov)
             : separateTracks ? $"{formatId},{companionId}" : formatId;
-        arguments.AddRange(["-f", selector]);
+        arguments.AddRange(new[] { "-f", selector });
         if (isAudioOnly)
         {
-            arguments.AddRange(["--extract-audio", "--audio-format", normalizedAudioFormat]);
-            if (normalizedAudioFormat == "mp3") arguments.AddRange(["--audio-quality", audioBitrate + "K"]);
+            arguments.AddRange(new[] { "--extract-audio", "--audio-format", normalizedAudioFormat });
+            if (normalizedAudioFormat == "mp3") arguments.AddRange(new[] { "--audio-quality", audioBitrate + "K" });
         }
         else if (convertMov || separateTracks)
         {
-            arguments.AddRange(["--fixup", "never"]);
+            arguments.AddRange(new[] { "--fixup", "never" });
         }
         else
         {
-            arguments.AddRange(["--merge-output-format", targetExtension, "--remux-video", targetExtension]);
+            arguments.AddRange(new[] { "--merge-output-format", targetExtension, "--remux-video", targetExtension });
         }
         arguments.AddRange(new[]
         {
