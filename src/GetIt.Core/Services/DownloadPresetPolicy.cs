@@ -26,8 +26,6 @@ public sealed record DownloadPresetResolution(DownloadPresetFormat Format, strin
 
 public static class DownloadPresetPolicy
 {
-    public const DownloadPreset DefaultPreset = DownloadPreset.AudioMp3;
-
     public static IReadOnlyList<DownloadPresetOption> Options { get; } = Array.AsReadOnly(new[]
     {
         new DownloadPresetOption(DownloadPreset.VideoMp4, "Vídeo MP4"),

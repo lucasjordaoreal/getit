@@ -7,7 +7,7 @@
 - **Runtime JavaScript para YouTube:** Deno pode ser configurado automaticamente para extratores que exigem JavaScript. Os scripts EJS acompanham o executável oficial PyInstaller do yt-dlp; nenhum script separado é obtido.
 - **Atualização de engine:** durante a atualização in-place, executáveis FFmpeg/FFprobe/FFplay, Deno e Node.js copiados por versões anteriores são removidos do diretório do aplicativo. Configurações e histórico em `%APPDATA%\GetIt` são preservados; se FFmpeg apontava para a pasta da instalação antiga, configure uma pasta externa após atualizar.
 - **Downloads mais confiáveis:** fila sequencial, isolamento dos arquivos de cada operação, preservação contra sobrescrita acidental e retry de análise e download.
-- **Presets de download:** MP3 a 320 kbps é o preset inicial para novos links; MP4 e FLAC também estão disponíveis, com personalização individual e opções avançadas MOV e WAV.
+- **Presets de download:** perfis MP4, MP3 a 320 kbps e FLAC para novos itens, com personalização individual e opções avançadas MOV e WAV.
 - **Links em lote:** pré-visualização de até 50 linhas, com identificação de URLs inválidas e repetidas antes de confirmar a inclusão na fila.
 - **Playlists:** prévia de até 50 vídeos com miniaturas e seleção individual; a inclusão não inicia downloads automaticamente.
 - **Fila e histórico:** restauração opcional da fila sem iniciar downloads, pesquisa e filtros do histórico, e recuperação local de dados JSON.

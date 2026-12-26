@@ -6,16 +6,6 @@ namespace GetIt.Tests;
 public class DownloadPresetPolicyTests
 {
     [Fact]
-    public void DefaultPresetSelectsMp3At320Kbps()
-    {
-        var defaults = DownloadPresetPolicy.GetDefaults(DownloadPresetPolicy.DefaultPreset);
-
-        Assert.Equal(DownloadPreset.AudioMp3, DownloadPresetPolicy.DefaultPreset);
-        Assert.Equal(DownloadPresetFormat.Mp3, defaults.Format);
-        Assert.Equal("320", defaults.AudioBitrate);
-    }
-
-    [Fact]
     public void VideoPresetKeepsMp4AsTheDefaultWithoutPromisingAResolution()
     {
         var defaults = DownloadPresetPolicy.GetDefaults(DownloadPreset.VideoMp4);

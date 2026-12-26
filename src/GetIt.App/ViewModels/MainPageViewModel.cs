@@ -61,8 +61,7 @@ public partial class MainPageViewModel : ObservableObject
     public Func<PlaylistPreview, bool, Task<PlaylistInputSelection>>? PlaylistSelectionRequested { get; set; }
 
     [ObservableProperty]
-    public partial DownloadPresetOption? SelectedDownloadPreset { get; set; } =
-        DownloadPresetPolicy.Options.First(option => option.Preset == DownloadPresetPolicy.DefaultPreset);
+    public partial DownloadPresetOption? SelectedDownloadPreset { get; set; } = DownloadPresetPolicy.Options[0];
 
     public bool IsQueuePersistenceEnabled { get; private set; }
 
@@ -483,7 +482,7 @@ public partial class MainPageViewModel : ObservableObject
     private DownloadItemViewModel CreateQueueItem(string link)
     {
         var item = new DownloadItemViewModel(link, _downloadService);
-        item.ApplyPreset(SelectedDownloadPreset?.Preset ?? DownloadPresetPolicy.DefaultPreset);
+        item.ApplyPreset(SelectedDownloadPreset?.Preset ?? DownloadPreset.VideoMp4);
         item.OnRemoveRequested = i => DownloadQueue.Remove(i);
         item.OnRetryDownloadRequested = RetryDownloadAsync;
         DownloadQueue.Add(item);

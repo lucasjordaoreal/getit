@@ -22,7 +22,7 @@ public partial class DownloadItemViewModel : ObservableObject
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _thumbnailCts;
     private int _thumbnailRequestId;
-    private DownloadPreset _requestedPreset = DownloadPresetPolicy.DefaultPreset;
+    private DownloadPreset _requestedPreset = DownloadPreset.VideoMp4;
     private PersistedQueueItem? _restoredPreferences;
 
     public string Url { get; }
