@@ -44,6 +44,7 @@ public sealed partial class SettingsPage : Page
         RestoreQueueToggle.IsOn = settings.RestoreQueueOnStartup;
         UpdateFfmpegFolderText(settings.FfmpegBinPath);
         UpdateDenoFolderText(settings.DenoBinPath);
+        UpdateYouTubeCookies(settings.YouTubeCookiesPath);
         AppVersionText.Text = $"GetIt {AppInfo.CurrentVersion.ToString(3)}";
         _isLoadingSettings = false;
         _pageLifetime?.Cancel();
@@ -90,18 +91,56 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private void SaveSettings(Action<AppSettings> update)
+    private bool SaveSettings(Action<AppSettings> update)
     {
         try
         {
             SettingsService.UpdateSettings(update);
+            return true;
         }
         catch (JsonFilePersistenceException)
         {
             ShowPersistenceNotice(
                 "Não foi possível salvar as configurações. O arquivo anterior foi preservado; verifique as permissões e o espaço disponível.",
                 InfoBarSeverity.Error);
+            return false;
         }
+    }
+
+    private void UpdateYouTubeCookies(string path)
+    {
+        YouTubeCookiesError.IsOpen = false;
+        RemoveYouTubeCookiesButton.IsEnabled = !string.IsNullOrWhiteSpace(path);
+        YouTubeCookiesText.Text = string.IsNullOrWhiteSpace(path)
+            ? "Nenhum arquivo selecionado."
+            : $"Arquivo usado nos links do YouTube: {Path.GetFileName(path)}";
+    }
+
+    private async void SelectYouTubeCookies_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker();
+            picker.FileTypeFilter.Add(".txt");
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+
+            YouTubeSession.Validate(file.Path);
+            if (SaveSettings(settings => settings.YouTubeCookiesPath = file.Path))
+                UpdateYouTubeCookies(file.Path);
+        }
+        catch (Exception ex)
+        {
+            YouTubeCookiesError.Message = ex is InvalidDataException ? ex.Message : "Não foi possível selecionar o arquivo de cookies.";
+            YouTubeCookiesError.IsOpen = true;
+        }
+    }
+
+    private void RemoveYouTubeCookies_Click(object sender, RoutedEventArgs e)
+    {
+        if (SaveSettings(settings => settings.YouTubeCookiesPath = string.Empty))
+            UpdateYouTubeCookies(string.Empty);
     }
 
     private void ShowPersistenceNotice(string? message, InfoBarSeverity severity)
