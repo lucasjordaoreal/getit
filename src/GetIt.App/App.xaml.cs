@@ -56,16 +56,6 @@ public partial class App : Application
         Window = new MainWindow();
         DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         Window.Activate();
-#if DEBUG
-        if (LayoutRegressionProbe.IsEnabled) return;
-#endif
-
-        var settings = SettingsService.LoadSettings();
-        if (settings.IsYtDlpAutoUpdateEnabled)
-        {
-            _ = Task.Run(RunYtDlpAutoUpdateAsync);
-        }
-
     }
 
     private static async Task RunYtDlpAutoUpdateAsync()
@@ -81,9 +71,13 @@ public partial class App : Application
         }
     }
 
-    internal static void OnMainWindowReady()
+    internal static void OnMainWindowReady(AppSettings settings)
     {
-        if (SettingsService.LoadSettings().IsAppAutoUpdateEnabled)
+        if (settings.IsYtDlpAutoUpdateEnabled)
+        {
+            _ = Task.Run(RunYtDlpAutoUpdateAsync);
+        }
+        if (settings.IsAppAutoUpdateEnabled)
         {
             _ = ((App)Current).CheckForAppUpdatesAsync();
         }

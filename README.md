@@ -2,9 +2,13 @@
 
 GetIt é um aplicativo Windows para download de mídia, com foco em confiabilidade, boa experiência de uso e estrutura de manutenção profissional. O produto combina interface WinUI 3, downloads via yt-dlp e gestão de fila, histórico e configurações em uma solução que foi preparada para evolução contínua e distribuição.
 
-## GetIt 0.1.3
+## GetIt 0.1.4
 
-A [versão 0.1.3](https://github.com/lucasjordaoreal/getit/releases/tag/0.1.3) oferece o instalador e um ZIP para Windows x64. Para usar a edição portátil, extraia o ZIP inteiro e abra `GetIt.exe`. As preferências e o histórico continuam no perfil do usuário. Consulte as [notas da versão](RELEASE.MD).
+O campo de link e o botão **Colar** ficam disponíveis enquanto o GetIt verifica as ferramentas em segundo plano. Se faltar algum componente, use **Configurar automaticamente** no aviso da página.
+
+Cada vídeo mostra o próprio progresso. Durante o download, **Pausar** e **Retomar** ficam ao lado de **Parar downloads**. Passe o mouse sobre **Pausar** para consultar o progresso total.
+
+Encontre as versões publicadas em [Releases](https://github.com/lucasjordaoreal/getit/releases). Para usar a edição portátil do Windows x64, extraia o ZIP inteiro e abra `GetIt.exe`. As preferências e o histórico continuam no perfil do usuário. Consulte as [notas da versão](RELEASE.MD).
 
 Em **Opções**, configure formato, resolução, idioma, legenda SRT, limite de velocidade em KiB/s por transferência e até quatro downloads simultâneos. **Aplicar à fila** atualiza itens pendentes. A pausa preserva os arquivos parciais durante a sessão quando o servidor aceita retomada. A restauração após fechar o app recupera links e preferências.
 

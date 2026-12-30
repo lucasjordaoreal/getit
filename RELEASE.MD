@@ -1,11 +1,19 @@
-# GetIt v0.1.3
+# GetIt v0.1.4
+
+### Correções na abertura e na fila
+
+- **Opções** agora fica junto de **Vários links** e **Playlist**. Os três botões têm a mesma altura e o seletor de formato se ajusta à largura da janela.
+- Você já pode colar ou digitar um link enquanto o GetIt verifica as ferramentas em segundo plano. A colagem automática também começa assim que a página abre, se estiver ativada.
+- A abertura usa uma única verificação das ferramentas. Se faltar alguma, um aviso na página permite iniciar a configuração sem interromper a edição do link.
+- Cada vídeo mantém sua barra de progresso. Removemos a barra duplicada acima da lista e mantivemos os cartões na mesma posição ao iniciar o download.
+- **Pausar** e **Retomar** ficam ao lado de **Parar downloads**, no lugar de **Mudar** durante a transferência. A estimativa de tempo da fila agora mostra segundos inteiros.
 
 ### Como usar
 
-- **Versão portátil** — baixe `GetIt-v0.1.3-win-x64.zip`, extraia a pasta inteira em um local gravável e abra `GetIt.exe`. Mantenha as bibliotecas e subpastas junto do executável.
-- **Instalação ou atualização** — execute `GetIt-Setup-v0.1.3.exe`. A fila salva, o histórico e as preferências continuam no perfil do Windows.
-- O pacote inclui yt-dlp 2026.12.12. Na primeira execução, o GetIt oferece a configuração de FFmpeg, FFprobe e Deno. Você também pode selecionar instalações existentes. O download dessas ferramentas exige internet.
-- Os executáveis não têm assinatura digital do editor. Os hashes para conferência estão no arquivo `GetIt-v0.1.3-SHA256SUMS.txt`.
+- **Versão portátil** — baixe `GetIt-v0.1.4-win-x64.zip`, extraia a pasta inteira em um local gravável e abra `GetIt.exe`. Mantenha as bibliotecas e subpastas junto do executável.
+- **Instalação ou atualização** — execute `GetIt-Setup-v0.1.4.exe`. A fila salva, o histórico e as preferências continuam no perfil do Windows.
+- O pacote inclui yt-dlp 2026.12.12. Para configurar FFmpeg, FFprobe e Deno, use **Configurar automaticamente** no aviso ou selecione instalações existentes em **Configurações**. O download dessas ferramentas exige internet.
+- Os executáveis não têm assinatura digital do editor. Os hashes para conferência estão no arquivo `GetIt-v0.1.4-SHA256SUMS.txt`.
 
 ### Qualidade e áudio
 
@@ -17,7 +25,7 @@
 
 - Em **Opções**, salve as preferências ou aplique o formato e a qualidade aos itens pendentes. É possível lembrar a última escolha usada.
 - Configure de um a quatro downloads simultâneos e limite a velocidade por transferência. Pause e retome a fila na mesma sessão. A retomada parcial depende do servidor. Conversões em andamento podem terminar durante a pausa.
-- Acompanhe o progresso global, a velocidade total e a previsão de término. Arraste itens para mudar a ordem antes de baixar e use **Limpar concluídos** para manter os pendentes.
+- Passe o mouse sobre **Pausar** para ver o progresso global, a velocidade total e a previsão de término. Arraste itens para mudar a ordem antes de baixar e use **Limpar concluídos** para manter os pendentes.
 - Notificações de conclusão, progresso na barra de tarefas e opção de minimizar para a bandeja do Windows.
 - O GetIt reconhece links equivalentes do YouTube e valida os limites da fila antes de salvar.
 

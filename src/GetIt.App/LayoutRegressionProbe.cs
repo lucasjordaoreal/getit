@@ -26,6 +26,8 @@ internal static class LayoutRegressionProbe
 {
     private const double Tolerance = 0.75;
     public static bool IsEnabled => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GETIT_LAYOUT_CHECK_DIRECTORY"));
+    private static readonly NoIoDownloadService Startup = new();
+    internal static IDownloadService StartupService => Startup;
 
     public static async Task RunAsync(MainWindow window, Frame frame)
     {
@@ -44,7 +46,6 @@ internal static class LayoutRegressionProbe
             await SettleAsync(frame);
             var page = frame.Content as MainPage ?? throw new InvalidOperationException("The download page is not loaded.");
             viewModel = page.ViewModel;
-            viewModel.DeactivateClipboardMonitoring();
             originalQueue = viewModel.DownloadQueue.ToArray();
             originalFolder = viewModel.DownloadFolder;
             originalDownloading = viewModel.IsDownloadingAll;
@@ -53,7 +54,13 @@ internal static class LayoutRegressionProbe
                 throw new InvalidOperationException("The probe refuses to interrupt an existing operation.");
 
             var input = Descendants<TextBox>(page).Single(control => control.Name == "UrlTextBox");
+            var paste = Descendants<Button>(page).Single(control => control.Name == "PasteButton");
             var add = FindButton(page, viewModel.AddUrlCommand);
+            var healthThread = await Startup.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            report.Check("startup/diagnostics-off-ui-thread", healthThread != Environment.CurrentManagedThreadId);
+            report.Check("startup/clipboard-ready-during-diagnostics", viewModel.IsClipboardMonitoringActive);
+            report.Check("startup/link-ready-during-diagnostics", input.IsEnabled && paste.IsEnabled && paste.ActualWidth > 0);
+            var pendingHealth = viewModel.RefreshEngineHealthAsync();
             input.Text = string.Empty;
             await SettleAsync(page);
             report.Check("add/empty-input-disabled", !add.IsEnabled);
@@ -62,6 +69,14 @@ internal static class LayoutRegressionProbe
             input.Text = "https://example.invalid/video";
             await SettleAsync(page);
             report.Check("add/link-enables-button", add.IsEnabled && add.Command.CanExecute(null));
+            report.Check("startup/diagnostic-still-pending", !pendingHealth.IsCompleted);
+            Startup.Result.TrySetResult("Ferramenta ausente");
+            await pendingHealth;
+            await SettleAsync(page);
+            report.Check("startup/one-diagnostic", Startup.HealthCalls == 1);
+            report.Check("startup/inline-warning", viewModel.EngineStatusVisibility == Visibility.Visible &&
+                paste.IsEnabled && input.Text == "https://example.invalid/video");
+            viewModel.EngineStatusMessage = string.Empty;
             input.Text = "endereço inválido";
             await SettleAsync(page);
             add.Command.Execute(null);
@@ -168,7 +183,22 @@ internal static class LayoutRegressionProbe
                         report.Check($"{titleLength}/{state}/footer/fixed-slot", SameBounds(footerBaseline, footer));
                     else footerBaseline = footer;
                     var folderButton = FindButton(page, viewModel.ChangeFolderCommand);
-                    report.Check($"{titleLength}/{state}/change-folder/inside-window", Contains(pageBounds, Measure(folderButton, page)));
+                    var pause = FindButton(page, viewModel.TogglePauseCommand);
+                    var active = state == "downloading";
+                    report.Check($"{titleLength}/{state}/footer/change-folder", (folderButton.Visibility == Visibility.Visible) == !active);
+                    report.Check($"{titleLength}/{state}/footer/pause", (pause.Visibility == Visibility.Visible) == active);
+                    var secondary = Measure(active ? pause : folderButton, page);
+                    report.Check($"{titleLength}/{state}/footer/secondary", Contains(pageBounds, secondary) &&
+                        secondary.X + secondary.Width <= footer.X && Math.Abs(secondary.Y - footer.Y) <= Tolerance);
+                    if (active)
+                    {
+                        var bars = Descendants<ProgressBar>(page).Where(b => b.ActualWidth > 0 && b.Visibility == Visibility.Visible).ToArray();
+                        report.Check($"{titleLength}/single-progress-in-queue", bars.Length == 1 && Descendants<ProgressBar>(list).Contains(bars[0]));
+                        report.Check($"{titleLength}/pause", pause.IsEnabled && pause.Content as string == "Pausar");
+                        viewModel.IsPaused = true;
+                        report.Check($"{titleLength}/resume", pause.Content as string == "Retomar" && viewModel.QueueSummary.Contains("pausada"));
+                        viewModel.IsPaused = false;
+                    }
                     report.Check($"{titleLength}/{state}/no-horizontal-overflow", list.ActualWidth <= page.ActualWidth + Tolerance);
                 }
             }
@@ -192,6 +222,11 @@ internal static class LayoutRegressionProbe
                 report.Check("window/can-minimize", presenter.IsMinimizable);
                 report.Check("window/minimum-size-configured",
                     presenter.PreferredMinimumWidth >= 700 && presenter.PreferredMinimumHeight >= 500);
+                CheckLinkActions(page, report, "normal");
+                window.AppWindow.Resize(new Windows.Graphics.SizeInt32(
+                    presenter.PreferredMinimumWidth ?? 800, presenter.PreferredMinimumHeight ?? 560));
+                await SettleAsync(page);
+                CheckLinkActions(page, report, "minimum");
             }
             else report.Check("window/overlapped-presenter", false);
         }
@@ -221,6 +256,26 @@ internal static class LayoutRegressionProbe
                     JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
             }
             finally { window.Close(); }
+        }
+    }
+
+    private static void CheckLinkActions(MainPage page, ProbeReport report, string size)
+    {
+        var preset = Measure((ComboBox)page.FindName("LinkPreset"), page);
+        var right = preset.X + preset.Width;
+        report.Check($"{size}/preset/width", preset.Width >= 160);
+        foreach (var name in new[] { "BatchButton", "PlaylistButton", "OptionsButton" })
+        {
+            var button = (Button)page.FindName(name);
+            var bounds = Measure(button, page);
+            var content = Measure((StackPanel)button.Content, page);
+            report.Check($"{size}/{name}/gap", Math.Abs(bounds.X - right - 8) <= Tolerance);
+            report.Check($"{size}/{name}/baseline", Math.Abs(bounds.Y + bounds.Height - preset.Y - preset.Height) <= Tolerance);
+            report.Check($"{size}/{name}/center", Contains(bounds, content) &&
+                Math.Abs(bounds.X + bounds.Width / 2 - content.X - content.Width / 2) <= Tolerance &&
+                Math.Abs(bounds.Y + bounds.Height / 2 - content.Y - content.Height / 2) <= Tolerance);
+            right = bounds.X + bounds.Width;
+            report.Check($"{size}/{name}/fit", right <= page.ActualWidth && bounds.Height == 32);
         }
     }
 
@@ -260,8 +315,18 @@ internal static class LayoutRegressionProbe
         Math.Abs(expected.X - actual.X) <= Tolerance && Math.Abs(expected.Y - actual.Y) <= Tolerance &&
         Math.Abs(expected.Width - actual.Width) <= Tolerance && Math.Abs(expected.Height - actual.Height) <= Tolerance;
 
-    private sealed class NoIoDownloadService : IDownloadService
+    private sealed class NoIoDownloadService : IDownloadService, IDownloadEngineHealthProvider
     {
+        public readonly TaskCompletionSource<int> Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource<string?> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int HealthCalls;
+        public Task<string?> GetEngineProblemAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref HealthCalls);
+            Started.TrySetResult(Environment.CurrentManagedThreadId);
+            return Result.Task.WaitAsync(cancellationToken);
+        }
+
         public int Calls { get; private set; }
         public Task<VideoMetadata?> FetchMetadataAsync(string url, CancellationToken cancellationToken = default)
         {
