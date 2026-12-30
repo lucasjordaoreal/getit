@@ -5,17 +5,16 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="using:GetIt_App"
     xmlns:services="using:GetIt_App.Services"
     mc:Ignorable="d"
     Background="Transparent">
 
-    <Grid x:Name="HistoryLayout">
+    <Grid Padding="24,20" RowSpacing="14">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="HistoryWindowSizeStates">
+                <VisualState x:Name="CompactHistoryLayout" />
                 <VisualState x:Name="WideHistoryLayout">
-                    <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="1000" />
-                    </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="HistoryPane.(Grid.ColumnSpan)" Value="1" />
                         <Setter Target="HistoryPane.(Grid.RowSpan)" Value="2" />
@@ -27,149 +26,127 @@
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="200" />
-        </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="5*" />
-            <ColumnDefinition Width="6*" />
-        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Grid>
+            <TextBlock Text="Histórico" Style="{StaticResource PageTitle}" />
+            <Button x:Name="ClearHistoryButton" Content="Limpar histórico" Click="ClearHistory_Click"
+                    Foreground="{ThemeResource AppErrorBrush}" HorizontalAlignment="Right" Visibility="Collapsed" />
+        </Grid>
+        <Grid x:Name="HistoryLayout" Grid.Row="1" ColumnSpacing="16" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="176" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="1*" />
+            </Grid.ColumnDefinitions>
 
-        <!-- Left Side: History List -->
-        <Border x:Name="HistoryPane" Grid.ColumnSpan="2" Background="{ThemeResource AppPaneBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="0,0,1,0">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                
-                <Grid Margin="20,18,20,10" RowSpacing="12">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Histórico" FontWeight="Bold" FontSize="24"
-                                   Foreground="{ThemeResource AppTextBrush}" VerticalAlignment="Center" />
-                        <Button x:Name="ClearHistoryButton" Grid.Column="1" Content="Limpar" Click="ClearHistory_Click" MinHeight="40"
-                                Background="{ThemeResource AppCardBrush}" Foreground="{ThemeResource AppErrorBrush}"
-                                CornerRadius="6" Padding="12,6" FontWeight="SemiBold"
-                                BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" VerticalAlignment="Center"
-                                Visibility="Collapsed" />
-                    </Grid>
-                    <Grid Grid.Row="1" ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="HistorySearchBox" PlaceholderText="Pesquisar título ou URL"
-                                 AutomationProperties.Name="Pesquisar histórico por título ou URL"
-                                 TextChanged="HistorySearchBox_TextChanged"
-                                 MinWidth="0" MinHeight="40" CornerRadius="8" Padding="10,6"
-                                 Background="{ThemeResource AppInputBrush}" Foreground="{ThemeResource AppTextBrush}"
-                                 BorderBrush="{ThemeResource AppBorderBrush}" />
-                        <ComboBox x:Name="HistoryFilterComboBox" Grid.Column="1" SelectedIndex="0"
-                                  SelectionChanged="HistoryFilterComboBox_SelectionChanged"
-                                  AutomationProperties.Name="Filtrar histórico por tipo"
-                                  MinWidth="118" MinHeight="40">
-                            <ComboBoxItem Content="Todos" />
-                            <ComboBoxItem Content="Vídeos" />
-                            <ComboBoxItem Content="Áudios" />
-                        </ComboBox>
-                        <Button x:Name="ClearSearchButton" Grid.Column="2" Content="Limpar busca"
-                                Click="ClearSearch_Click" MinHeight="40" Padding="10,6"
-                                Visibility="Collapsed" AutomationProperties.Name="Limpar pesquisa"
-                                Background="{ThemeResource AppCardBrush}" Foreground="{ThemeResource AppTextBrush}"
-                                BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="8" />
-                    </Grid>
+            <Grid x:Name="HistoryPane" Grid.ColumnSpan="2">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <TextBox x:Name="HistorySearchBox" PlaceholderText="Pesquisar título ou URL"
+                             AutomationProperties.Name="Pesquisar histórico por título ou URL"
+                             TextChanged="HistorySearchBox_TextChanged" MinWidth="0" MinHeight="40" CornerRadius="10"
+                             Background="{ThemeResource AppInputBrush}" Foreground="{ThemeResource AppTextBrush}"
+                             BorderBrush="{ThemeResource AppBorderBrush}" />
+                    <Button x:Name="ClearSearchButton" Grid.Column="1" Padding="0" Click="ClearSearch_Click" Width="40" Height="40"
+                            Visibility="Collapsed" AutomationProperties.Name="Limpar pesquisa" ToolTipService.ToolTip="Limpar pesquisa">
+                        <FontIcon Glyph="&#xE711;" FontSize="14" />
+                    </Button>
+                    <ComboBox x:Name="HistoryFilterComboBox" Grid.Column="2" SelectedIndex="0" CornerRadius="10"
+                              SelectionChanged="HistoryFilterComboBox_SelectionChanged"
+                              AutomationProperties.Name="Filtrar histórico por tipo" Width="112" MinHeight="40">
+                        <ComboBoxItem Content="Todos" />
+                        <ComboBoxItem Content="Vídeos" />
+                        <ComboBoxItem Content="Áudios" />
+                    </ComboBox>
                 </Grid>
-
-                <Grid Grid.Row="1">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <InfoBar x:Name="HistoryPersistenceInfoBar" IsOpen="False" IsClosable="True"
-                             Closed="HistoryPersistenceInfoBar_Closed" Margin="12,8" />
-                    <Grid Grid.Row="1">
-                        <ListView x:Name="HistoryList" Margin="10" Visibility="Collapsed" SelectionMode="None" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /></Style></ListView.ItemContainerStyle>
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="services:HistoryItem">
-                                <Border Background="{ThemeResource AppCardBrush}" BorderBrush="{ThemeResource AppBorderBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8" BorderThickness="1">
-                                    <Grid ColumnSpacing="12" RowSpacing="10">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="78" /><ColumnDefinition Width="*" MinWidth="0" /></Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                        <Border Height="56" CornerRadius="4" Background="{ThemeResource AppInputBrush}"><Image Source="{x:Bind Thumbnail}" Stretch="UniformToFill" /></Border>
-                                        <StackPanel Grid.Column="1" Spacing="4" MinWidth="0">
-                                            <TextBlock Text="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
-                                            <TextBlock Text="{x:Bind Url}" ToolTipService.ToolTip="{x:Bind Url}" FontSize="12" Foreground="{ThemeResource AppSecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{x:Bind DownloadedAtDisplay}" FontSize="12" Foreground="{ThemeResource AppSecondaryTextBrush}" />
-                                            <TextBlock Text="{x:Bind FileStatus}" FontSize="12"
-                                                       Foreground="{ThemeResource AppSecondaryTextBrush}" />
-                                        </StackPanel>
-                                        <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="8">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="100" /></Grid.ColumnDefinitions>
-                                            <Button Grid.Column="1" Click="OpenFolder_Click" Tag="{x:Bind LocalFilePath}"
-                                                    IsEnabled="{x:Bind IsFileAvailable}"
-                                                    Width="40" Height="40" Padding="0" ToolTipService.ToolTip="Mostrar na pasta"
-                                                    AutomationProperties.Name="Mostrar na pasta"><FontIcon Glyph="&#xE8B7;" FontSize="15" /></Button>
-                                            <Button Grid.Column="2" Click="PlayVideo_Click"
-                                                    Loaded="PlayButton_Loaded" Unloaded="PlayButton_Unloaded"
-                                                    Tag="{x:Bind LocalFilePath}"
-                                                    IsEnabled="{x:Bind IsFileAvailable}"
-                                                    AutomationProperties.Name="{x:Bind PlayButtonText, Mode=OneWay}"
-                                                    MinHeight="40" HorizontalAlignment="Stretch" Background="{ThemeResource AppAccentBrush}"
-                                                    Foreground="{ThemeResource AppAccentTextBrush}">
-                                                <ScrollViewer HorizontalScrollMode="Enabled"
-                                                              HorizontalScrollBarVisibility="Hidden"
-                                                              VerticalScrollMode="Disabled"
-                                                              VerticalScrollBarVisibility="Hidden"
-                                                          HorizontalContentAlignment="Left"
-                                                          IsHitTestVisible="False"
-                                                          IsTabStop="False">
-                                                <TextBlock Text="{x:Bind PlayButtonText, Mode=OneWay}"
-                                                           TextWrapping="NoWrap"
-                                                           HorizontalAlignment="Left"
-                                                           VerticalAlignment="Center" />
-                                                </ScrollViewer>
-                                            </Button>
-                                        </Grid>
+                <InfoBar x:Name="HistoryPersistenceInfoBar" Grid.Row="1" IsOpen="False" IsClosable="True"
+                         Closed="HistoryPersistenceInfoBar_Closed" />
+                <ListView x:Name="HistoryList" Grid.Row="2" Margin="0,12,0,0" Visibility="Collapsed" SelectionMode="None"
+                          ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="0" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="services:HistoryItem">
+                            <Border Style="{StaticResource Surface}" Loaded="HistoryRow_Loaded" Padding="14" Margin="0,0,0,10">
+                                <Grid ColumnSpacing="12" RowSpacing="12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="94" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                    <Grid Height="64" CornerRadius="10" Background="{ThemeResource AppBlueSoftBrush}">
+                                        <FontIcon Glyph="&#xE768;" Foreground="{ThemeResource AppBlueBrush}" />
+                                        <Image Source="{x:Bind local:HistoryPage.PreviewImage(Thumbnail)}" Stretch="UniformToFill" />
                                     </Grid>
+                                    <StackPanel Grid.Column="1" Spacing="3">
+                                        <TextBlock Text="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}" FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource AppTextBrush}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                                        <TextBlock Text="{x:Bind Url}" ToolTipService.ToolTip="{x:Bind Url}" FontSize="12"
+                                                   Foreground="{ThemeResource AppSecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind DownloadedAtDisplay}" Style="{StaticResource Detail}" FontSize="12" />
+                                    </StackPanel>
+                                    <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="38" /><ColumnDefinition Width="134" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind FileStatus}" Style="{StaticResource Detail}" FontSize="12" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Click="OpenFolder_Click" Tag="{x:Bind LocalFilePath}"
+                                                IsEnabled="{x:Bind IsFileAvailable}" Width="38" Height="38" Padding="0"
+                                                ToolTipService.ToolTip="Mostrar na pasta" AutomationProperties.Name="Mostrar na pasta">
+                                            <FontIcon Glyph="&#xE8B7;" FontSize="16" />
+                                        </Button>
+                                        <Button Grid.Column="2" Click="PlayVideo_Click" Tag="{x:Bind LocalFilePath}"
+                                                IsEnabled="{x:Bind IsFileAvailable}" Content="{x:Bind PlayButtonText, Mode=OneWay}"
+                                                Style="{StaticResource PrimaryAction}" Height="38" HorizontalAlignment="Stretch" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Border x:Name="HistoryEmptyState" Grid.Row="2" Style="{StaticResource Surface}">
+                    <StackPanel VerticalAlignment="Center" Spacing="6">
+                        <FontIcon Glyph="&#xE81C;" FontSize="28" Foreground="{ThemeResource AppAccentBrush}" Margin="0,0,0,6" />
+                        <TextBlock x:Name="HistoryEmptyTitle" Style="{StaticResource SectionTitle}" TextAlignment="Center" />
+                        <TextBlock x:Name="HistoryEmptyDescription" Style="{StaticResource Detail}" TextAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <Border x:Name="PlayerPane" Style="{StaticResource Surface}" Padding="0" Grid.Row="1" Grid.ColumnSpan="2">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <Grid Margin="16,12" ColumnSpacing="10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE714;" FontSize="17" Foreground="{ThemeResource AppAccentBrush}" />
+                        <TextBlock x:Name="PlayerTitle" Text="Reprodutor" Grid.Column="1" TextTrimming="CharacterEllipsis" Style="{StaticResource SectionTitle}" />
+                    </Grid>
+                    <MediaPlayerElement Grid.Row="1" x:Name="PlayerElement" AreTransportControlsEnabled="True" AutoPlay="True" />
+                    <Grid Grid.Row="1" x:Name="PlayerEmptyState" Background="{ThemeResource AppInputBrush}">
+                        <StackPanel Spacing="12" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="10" Opacity="0.55" />
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="18" Opacity="0.55" />
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="34" Opacity="0.55" />
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="24" Opacity="0.55" />
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="14" Opacity="0.55" />
+                                <Border Background="{ThemeResource AppAccentSoftBrush}" Height="52" Width="52" CornerRadius="26" Margin="6,0">
+                                    <FontIcon Glyph="&#xE768;" FontSize="21" Foreground="{ThemeResource AppAccentBrush}" />
                                 </Border>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                        </ListView>
-                        <StackPanel x:Name="HistoryEmptyState" Spacing="10" HorizontalAlignment="Center"
-                                    VerticalAlignment="Center" Margin="24">
-                            <FontIcon Glyph="&#xE8B7;" FontSize="32" Foreground="{ThemeResource AppSecondaryTextBrush}"
-                                      HorizontalAlignment="Center" />
-                            <TextBlock x:Name="HistoryEmptyTitle" Text="Nenhum download ainda" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock x:Name="HistoryEmptyDescription" Text="As mídias concluídas aparecerão aqui."
-                                       Foreground="{ThemeResource AppSecondaryTextBrush}" TextAlignment="Center" TextWrapping="Wrap" />
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="14" Opacity="0.55" />
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="24" Opacity="0.55" />
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="34" Opacity="0.55" />
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="18" Opacity="0.55" />
+                                <Rectangle Fill="{ThemeResource AppBlueBrush}" Width="3" RadiusX="2" RadiusY="2" Height="10" Opacity="0.55" />
+                            </StackPanel>
+                            <TextBlock x:Name="NoVideoText" Text="Escolha um vídeo ou áudio para reproduzir" Style="{StaticResource Detail}" TextAlignment="Center" />
                         </StackPanel>
                     </Grid>
                 </Grid>
-            </Grid>
-        </Border>
-
-        <!-- Right Side: Player -->
-        <Grid x:Name="PlayerPane" Grid.Row="1" Grid.ColumnSpan="2" Background="{ThemeResource AppSurfaceBrush}">
-            <MediaPlayerElement x:Name="PlayerElement" AreTransportControlsEnabled="True" AutoPlay="True" />
-            <StackPanel x:Name="PlayerEmptyState" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <FontIcon Glyph="&#xE714;" FontSize="40" Foreground="{ThemeResource AppSecondaryTextBrush}"
-                          HorizontalAlignment="Center" />
-                <TextBlock x:Name="NoVideoText" Text="Selecione uma mídia para reproduzir"
-                           Foreground="{ThemeResource AppSecondaryTextBrush}" FontSize="16"
-                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-            </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </Page>

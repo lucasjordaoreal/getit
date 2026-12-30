@@ -2,10 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.ComponentModel;
-using Windows.Foundation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 using GetIt_App.Services;
 using Windows.Media.Core;
 using Microsoft.UI.Xaml.Navigation;
@@ -18,31 +17,48 @@ public sealed partial class HistoryPage : Page
     private List<HistoryItem> _allHistory = [];
     private HistoryItem? _currentPlayingItem;
     private MediaPlaybackSession? _trackedPlaybackSession;
-    private readonly Dictionary<Button, PlaybackButtonState> _playbackButtons = [];
+    private readonly Motion.Rows _rows = new();
 
-    private sealed class PlaybackButtonState(
-        HistoryItem item,
-        ScrollViewer scrollViewer,
-        PropertyChangedEventHandler propertyChangedHandler)
+    public static BitmapImage? PreviewImage(string? value)
     {
-        public HistoryItem Item { get; } = item;
-        public ScrollViewer ScrollViewer { get; } = scrollViewer;
-        public TextBlock TextBlock { get; init; } = null!;
-        public PropertyChangedEventHandler PropertyChangedHandler { get; } = propertyChangedHandler;
-        public DispatcherTimer Timer { get; } = new() { Interval = TimeSpan.FromMilliseconds(16) };
-        public EventHandler<object>? TickHandler { get; set; }
-        public double Offset { get; set; }
-        public long AnimationStartedAt { get; set; }
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http" or "file"))
+            return null;
+        return new BitmapImage(uri) { DecodePixelWidth = 188 };
     }
+
+    private void HistoryRow_Loaded(object sender, RoutedEventArgs e) => _rows.Loaded(sender, e);
+
+    private bool _wide;
 
     public HistoryPage()
     {
         this.InitializeComponent();
+        SizeChanged += (_, args) =>
+        {
+            var wide = args.NewSize.Width >= 760;
+            if (wide == _wide) return;
+            _wide = wide;
+            VisualStateManager.GoToState(this, wide ? "WideHistoryLayout" : "CompactHistoryLayout", false);
+            if (args.PreviousSize.Width > 0) Motion.Enter(PlayerPane, 0, 12, 200);
+        };
         this.Loaded += HistoryPage_Loaded;
     }
 
     private async void HistoryPage_Loaded(object sender, RoutedEventArgs e)
     {
+        Motion.Track(HistoryList);
+        Motion.Track(HistoryEmptyState);
+        Motion.Track(PlayerEmptyState);
+        Motion.Track(HistoryPersistenceInfoBar);
+#if DEBUG
+        if (LayoutRegressionProbe.IsEnabled)
+        {
+            _allHistory = [new HistoryItem { Title = "Viagem pela costa", Url = "https://example.invalid/costa",
+                LocalFilePath = Environment.ProcessPath!, DownloadedAt = DateTime.Today.AddHours(10) }];
+            UpdateHistoryView();
+            return;
+        }
+#endif
         await LoadHistoryAsync();
     }
 
@@ -113,7 +129,7 @@ public sealed partial class HistoryPage : Page
 
     private async void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new ContentDialog
+        var dialog = new MotionDialog
         {
             Title = "Limpar histórico?",
             Content = "Esta ação remove todos os downloads da lista do histórico.",
@@ -195,6 +211,7 @@ public sealed partial class HistoryPage : Page
             {
                 AppLogger.LogException(ex, $"Failed to open file/folder from history item: {rawPath}");
                 NoVideoText.Text = "Não foi possível abrir o arquivo. Verifique se ele ainda existe.";
+                PlayerTitle.Text = "Reprodutor";
                 PlayerEmptyState.Visibility = Visibility.Visible;
             }
         }
@@ -211,6 +228,8 @@ public sealed partial class HistoryPage : Page
                     _currentPlayingItem.IsPlaying = false;
                 _currentPlayingItem = _allHistory.FirstOrDefault(item =>
                     string.Equals(item.LocalFilePath, rawPath, StringComparison.OrdinalIgnoreCase));
+                PlayerTitle.Text = _currentPlayingItem?.Title ?? Path.GetFileName(path);
+                Motion.Enter(PlayerTitle, 0, 12, 170);
                 TrackPlaybackState();
                 PlayerEmptyState.Visibility = Visibility.Collapsed;
                 PlayerElement.Source = MediaSource.CreateFromUri(new Uri(path));
@@ -219,98 +238,10 @@ public sealed partial class HistoryPage : Page
             else
             {
                 NoVideoText.Text = "Mídia não encontrada.";
+                PlayerTitle.Text = "Reprodutor";
                 PlayerEmptyState.Visibility = Visibility.Visible;
             }
         }
-    }
-
-    private void PlayButton_Loaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button ||
-            button.DataContext is not HistoryItem item ||
-            button.Content is not ScrollViewer scrollViewer ||
-            scrollViewer.Content is not TextBlock textBlock)
-        {
-            return;
-        }
-
-        PlayButton_Unloaded(button, new RoutedEventArgs());
-        PropertyChangedEventHandler handler = (_, args) =>
-        {
-            if (args.PropertyName == nameof(HistoryItem.IsPlaying))
-                DispatcherQueue.TryEnqueue(() => UpdatePlayButtonMarquee(button, item));
-        };
-        var state = new PlaybackButtonState(item, scrollViewer, handler)
-        {
-            TextBlock = textBlock
-        };
-        state.TickHandler = (_, _) => PlaybackButtonMarquee_Tick(state);
-        state.Timer.Tick += state.TickHandler;
-        item.PropertyChanged += handler;
-        _playbackButtons[button] = state;
-        DispatcherQueue.TryEnqueue(() => UpdatePlayButtonMarquee(button, item));
-    }
-
-    private void PlayButton_Unloaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button || !_playbackButtons.Remove(button, out var registration))
-            return;
-
-        registration.Item.PropertyChanged -= registration.PropertyChangedHandler;
-        registration.Timer.Stop();
-        if (registration.TickHandler is not null)
-            registration.Timer.Tick -= registration.TickHandler;
-        registration.TextBlock.Width = double.NaN;
-        registration.ScrollViewer.ChangeView(0, null, null, disableAnimation: true);
-    }
-
-    private void UpdatePlayButtonMarquee(Button button, HistoryItem item)
-    {
-        if (!_playbackButtons.TryGetValue(button, out var state) ||
-            !ReferenceEquals(state.Item, item))
-        {
-            return;
-        }
-
-        state.Offset = 0;
-        state.AnimationStartedAt = Stopwatch.GetTimestamp();
-        state.TextBlock.Width = double.NaN;
-        state.ScrollViewer.ChangeView(0, null, null, disableAnimation: true);
-        if (!item.IsPlaying)
-        {
-            state.Timer.Stop();
-            return;
-        }
-
-        SetNaturalTextWidth(state);
-        state.Timer.Start();
-    }
-
-    private void PlaybackButtonMarquee_Tick(PlaybackButtonState state)
-    {
-        var scrollViewer = state.ScrollViewer;
-        var maximumOffset = scrollViewer.ScrollableWidth;
-        if (maximumOffset <= 2)
-        {
-            SetNaturalTextWidth(state);
-            return;
-        }
-
-        const double cycleDurationSeconds = 6;
-        var elapsedSeconds = (Stopwatch.GetTimestamp() - state.AnimationStartedAt) /
-            (double)Stopwatch.Frequency;
-        var progress = elapsedSeconds % cycleDurationSeconds / cycleDurationSeconds;
-        var easedPosition = (1 - Math.Cos(progress * 2 * Math.PI)) / 2;
-        state.Offset = easedPosition * maximumOffset;
-        scrollViewer.ChangeView(state.Offset, null, null, disableAnimation: true);
-    }
-
-    private static void SetNaturalTextWidth(PlaybackButtonState state)
-    {
-        state.TextBlock.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var desiredWidth = state.TextBlock.DesiredSize.Width;
-        if (double.IsFinite(desiredWidth) && desiredWidth > state.ScrollViewer.ViewportWidth)
-            state.TextBlock.Width = desiredWidth;
     }
 
     private void TrackPlaybackState()

@@ -26,6 +26,9 @@ public sealed partial class MainPage : Page
 
     private AppSettings? _startupSettings;
     private bool _dependencySetupBusy;
+    private readonly Motion.Rows _rows = new();
+
+    private void QueueRow_Loaded(object sender, RoutedEventArgs e) => _rows.Loaded(sender, e);
 
     public MainPageViewModel ViewModel { get; }
 
@@ -75,7 +78,16 @@ public sealed partial class MainPage : Page
     {
         if (!ViewModel.IsNotDownloading) return;
         var old = ViewModel.Options;
-        var body = new StackPanel { Spacing = 12, MinWidth = 310 };
+        var body = new StackPanel { Spacing = 10, MinWidth = 310 };
+        void Section(string text)
+        {
+            body.Children.Add(new TextBlock
+            {
+                Text = text,
+                Style = (Style)Application.Current.Resources["SectionTitle"],
+                Margin = new Thickness(0, body.Children.Count == 0 ? 0 : 10, 0, 0)
+            });
+        }
         ComboBox Choose(string header, string[] values, int index)
         {
             var box = new ComboBox
@@ -96,6 +108,7 @@ public sealed partial class MainPage : Page
             return box;
         }
 
+        Section("Qualidade da mídia");
         var formats = DownloadPresetPolicy.SupportedFormats.ToArray();
         var format = Choose("Formato", formats, Array.IndexOf(formats, old.Format));
         var height = Choose("Resolução preferida", ["Melhor disponível", "4K · 2160p", "1440p", "1080p", "720p", "480p", "360p"],
@@ -107,6 +120,7 @@ public sealed partial class MainPage : Page
             .Append(old.Language).Append(old.Subtitles).Where(s => s.Length < 20).Distinct().ToArray();
         var audio = Choose("Áudio preferido, se disponível", ["Original", .. languages.Skip(1)], Array.IndexOf(languages, old.Language));
         var subtitles = Choose("Legenda SRT para vídeo, se disponível", ["Desativada", .. languages.Skip(1)], Array.IndexOf(languages, old.Subtitles));
+        Section("Transferência");
         var parallel = Choose("Downloads simultâneos", ["1", "2", "3", "4"], old.Parallelism - 1);
         var limit = new NumberBox
         {
@@ -118,6 +132,7 @@ public sealed partial class MainPage : Page
             SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
         };
         body.Children.Add(limit);
+        Section("Preferências");
         var cover = Toggle("Incluir capa no MP3", old.EmbedCover);
         var remember = Toggle("Lembrar último formato e qualidade usados", old.Remember);
         var notify = Toggle("Notificar ao terminar a fila", old.Notify);
@@ -129,11 +144,12 @@ public sealed partial class MainPage : Page
             FontSize = 12,
             MaxWidth = 400
         });
-        var dialog = new ContentDialog
+        var dialog = new MotionDialog
         {
             XamlRoot = XamlRoot,
             RequestedTheme = ActualTheme,
             Title = "Opções de download",
+            PrimaryButtonStyle = (Style)Application.Current.Resources["PrimaryAction"],
             Content = new ScrollViewer { Content = body, MaxHeight = Math.Max(180, XamlRoot.Size.Height - 250) },
             PrimaryButtonText = "Salvar",
             SecondaryButtonText = "Aplicar à fila",
@@ -214,7 +230,7 @@ public sealed partial class MainPage : Page
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         });
 
-        var dialog = new ContentDialog
+        var dialog = new MotionDialog
         {
             Title = "Adicionar vários links",
             Content = content,
@@ -349,7 +365,7 @@ public sealed partial class MainPage : Page
             TextWrapping = TextWrapping.Wrap
         });
 
-        var dialog = new ContentDialog
+        var dialog = new MotionDialog
         {
             Title = "Configuração inicial das dependências",
             Content = new ScrollViewer
@@ -390,7 +406,7 @@ public sealed partial class MainPage : Page
         var progressContent = new StackPanel { Spacing = 12, MinWidth = 360 };
         progressContent.Children.Add(status);
         progressContent.Children.Add(progressBar);
-        var progressDialog = new ContentDialog
+        var progressDialog = new MotionDialog
         {
             Title = "Configurando dependências",
             Content = progressContent,
@@ -472,7 +488,7 @@ public sealed partial class MainPage : Page
     {
         if (isAmbiguous)
         {
-            var choiceDialog = new ContentDialog
+            var choiceDialog = new MotionDialog
             {
                 Title = "Link de vídeo e playlist",
                 Content = "Este endereço identifica um vídeo e também uma playlist. Escolha se deseja adicionar somente o vídeo ou revisar a playlist.",
@@ -492,7 +508,7 @@ public sealed partial class MainPage : Page
 
         if (preview.Videos.Count == 0)
         {
-            var emptyDialog = new ContentDialog
+            var emptyDialog = new MotionDialog
             {
                 Title = "Nenhum vídeo disponível",
                 Content = "O yt-dlp não encontrou itens selecionáveis nesta playlist. Ela pode estar vazia, indisponível ou não ser compatível.",
@@ -594,7 +610,7 @@ public sealed partial class MainPage : Page
         content.Children.Add(selectedCount);
         content.Children.Add(list);
 
-        var dialog = new ContentDialog
+        var dialog = new MotionDialog
         {
             Title = "Selecionar vídeos",
             Content = content,
@@ -669,6 +685,10 @@ public sealed partial class MainPage : Page
         CurrentTheme = resolvedTheme == "Light" ? ElementTheme.Light : ElementTheme.Dark;
         ApplyTheme(CurrentTheme);
         ViewModel.ActivateClipboardMonitoring();
+        Motion.Track(QueueList);
+        Motion.Track(EmptyQueueState);
+        Motion.Track(ConfigureDependenciesButton);
+        Motion.Track(DependencySetupInfoBar);
 
         // Report missing tools inline. Only the setup button opens the consent dialog.
         var healthCheck = !_mainWindowReadyNotified || !string.IsNullOrWhiteSpace(ViewModel.EngineStatusMessage)
@@ -702,7 +722,7 @@ public sealed partial class MainPage : Page
             if (!string.IsNullOrWhiteSpace(notice))
                 content += $"\n\n{notice}";
 
-            var dialog = new ContentDialog
+            var dialog = new MotionDialog
             {
                 Title = "Deseja restaurar sua fila anterior?",
                 Content = content,
@@ -725,7 +745,7 @@ public sealed partial class MainPage : Page
                 return;
             }
 
-            var confirmation = new ContentDialog
+            var confirmation = new MotionDialog
             {
                 Title = "Descartar a fila salva?",
                 Content = "Somente os links e as preferências salvos da fila serão apagados. Downloads concluídos, arquivos e histórico não serão alterados.",

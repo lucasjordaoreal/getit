@@ -12,46 +12,207 @@
 
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
-                    <Color x:Key="SystemAccentColor">#007F73</Color>
-                    <SolidColorBrush x:Key="AppSurfaceBrush" Color="#F1F4F5" />
-                    <SolidColorBrush x:Key="AppPaneBrush" Color="#E9EFF0" />
-                    <SolidColorBrush x:Key="AppCardBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="AppCardStrongBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="AppBorderBrush" Color="#D7E0E2" />
-                    <SolidColorBrush x:Key="AppInputBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="AppTextBrush" Color="#17272B" />
-                    <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#53696D" />
-                    <SolidColorBrush x:Key="AppAccentBrush" Color="#007F73" />
+                    <Color x:Key="SystemAccentColor">#006D63</Color>
+                    <SolidColorBrush x:Key="AppSurfaceBrush" Color="#F3F6F9" />
+                    <SolidColorBrush x:Key="AppPaneBrush" Color="#DDEBF0F6" />
+                    <SolidColorBrush x:Key="AppCardBrush" Color="#F7FFFFFF" />
+                    <SolidColorBrush x:Key="AppCardStrongBrush" Color="#F1F5F9" />
+                    <SolidColorBrush x:Key="AppBorderBrush" Color="#DCE4EB" />
+                    <SolidColorBrush x:Key="AppInputBrush" Color="#F5F8FB" />
+                    <SolidColorBrush x:Key="AppTextBrush" Color="#142438" />
+                    <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#50647A" />
+                    <SolidColorBrush x:Key="AppAccentBrush" Color="#006D63" />
                     <SolidColorBrush x:Key="AppAccentTextBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="AppSuccessBrush" Color="#008A62" />
-                    <SolidColorBrush x:Key="AppErrorBrush" Color="#C63736" />
-                    <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="#F1F4F5" />
+                    <SolidColorBrush x:Key="AppAccentSoftBrush" Color="#DCF4ED" />
+                    <SolidColorBrush x:Key="AppSuccessBrush" Color="#006E50" />
+                    <SolidColorBrush x:Key="AppErrorBrush" Color="#AF2437" />
+                    <SolidColorBrush x:Key="AppBlueBrush" Color="#3562AF" />
+                    <SolidColorBrush x:Key="AppBlueSoftBrush" Color="#DFEAFE" />
+                    <SolidColorBrush x:Key="AppHighlightBrush" Color="#10007367" />
+                    <SolidColorBrush x:Key="AppStrokeBrush" Color="#77007869" />
+                    <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="#F3F6F9" />
+                    <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="#590D1C2E" />
+                    <StaticResource x:Key="ButtonBackground" ResourceKey="AppCardStrongBrush" />
+                    <StaticResource x:Key="ButtonForeground" ResourceKey="AppTextBrush" />
+                    <StaticResource x:Key="ButtonBorderBrush" ResourceKey="AppBorderBrush" />
+                    <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="AppStrokeBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AppAccentSoftBrush" />
+                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AppAccentSoftBrush" />
+                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="AppAccentTextBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="AppAccentSoftBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ComboBoxBackground" ResourceKey="AppInputBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="AppBorderBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="AppStrokeBrush" />
+                    <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="AppCardStrongBrush" />
+                    <StaticResource x:Key="ContentDialogBackground" ResourceKey="AppCardBrush" />
+                    <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="AppBorderBrush" />
+                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="AppCardBrush" />
+                    <StaticResource x:Key="ProgressBarForeground" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="SystemControlHighlightAccentBrush" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="AppAccentTextBrush" />
+                    <StaticResource x:Key="AccentFillColorDefaultBrush" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="AccentTextFillColorPrimaryBrush" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="TextOnAccentFillColorPrimaryBrush" ResourceKey="AppAccentTextBrush" />
+                    <StaticResource x:Key="HyperlinkForeground" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="AppAccentTextBrush" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <Color x:Key="SystemAccentColor">#49C5A8</Color>
-                    <SolidColorBrush x:Key="AppSurfaceBrush" Color="#111A1B" />
-                    <SolidColorBrush x:Key="AppPaneBrush" Color="#141F20" />
-                    <SolidColorBrush x:Key="AppCardBrush" Color="#1B2829" />
-                    <SolidColorBrush x:Key="AppCardStrongBrush" Color="#233233" />
-                    <SolidColorBrush x:Key="AppBorderBrush" Color="#344446" />
-                    <SolidColorBrush x:Key="AppInputBrush" Color="#172324" />
-                    <SolidColorBrush x:Key="AppTextBrush" Color="#E7F0EF" />
-                    <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#9FB3B2" />
-                    <SolidColorBrush x:Key="AppAccentBrush" Color="#49C5A8" />
-                    <SolidColorBrush x:Key="AppAccentTextBrush" Color="#0B2521" />
-                    <SolidColorBrush x:Key="AppSuccessBrush" Color="#55C89B" />
-                    <SolidColorBrush x:Key="AppErrorBrush" Color="#FF7B72" />
-                    <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="#111A1B" />
+                    <Color x:Key="SystemAccentColor">#63E3C1</Color>
+                    <SolidColorBrush x:Key="AppSurfaceBrush" Color="#0E151F" />
+                    <SolidColorBrush x:Key="AppPaneBrush" Color="#C0101823" />
+                    <SolidColorBrush x:Key="AppCardBrush" Color="#F0192432" />
+                    <SolidColorBrush x:Key="AppCardStrongBrush" Color="#243244" />
+                    <SolidColorBrush x:Key="AppBorderBrush" Color="#2D3C4D" />
+                    <SolidColorBrush x:Key="AppInputBrush" Color="#111B28" />
+                    <SolidColorBrush x:Key="AppTextBrush" Color="#F1F6FC" />
+                    <SolidColorBrush x:Key="AppSecondaryTextBrush" Color="#A9BACE" />
+                    <SolidColorBrush x:Key="AppAccentBrush" Color="#63E3C1" />
+                    <SolidColorBrush x:Key="AppAccentTextBrush" Color="#082923" />
+                    <SolidColorBrush x:Key="AppAccentSoftBrush" Color="#193D3D" />
+                    <SolidColorBrush x:Key="AppSuccessBrush" Color="#72E2AC" />
+                    <SolidColorBrush x:Key="AppErrorBrush" Color="#FF9096" />
+                    <SolidColorBrush x:Key="AppBlueBrush" Color="#8FB6FF" />
+                    <SolidColorBrush x:Key="AppBlueSoftBrush" Color="#253957" />
+                    <SolidColorBrush x:Key="AppHighlightBrush" Color="#115EEBC7" />
+                    <SolidColorBrush x:Key="AppStrokeBrush" Color="#7663E3C1" />
+                    <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="#0E151F" />
+                    <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="#96040A10" />
+                    <StaticResource x:Key="ButtonBackground" ResourceKey="AppCardStrongBrush" />
+                    <StaticResource x:Key="ButtonForeground" ResourceKey="AppTextBrush" />
+                    <StaticResource x:Key="ButtonBorderBrush" ResourceKey="AppBorderBrush" />
+                    <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="AppStrokeBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AppAccentSoftBrush" />
+                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AppAccentSoftBrush" />
+                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="AppAccentTextBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="AppAccentSoftBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ComboBoxBackground" ResourceKey="AppInputBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="AppBorderBrush" />
+                    <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="AppStrokeBrush" />
+                    <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="AppCardStrongBrush" />
+                    <StaticResource x:Key="ContentDialogBackground" ResourceKey="AppCardBrush" />
+                    <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="AppBorderBrush" />
+                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="AppCardBrush" />
+                    <StaticResource x:Key="ProgressBarForeground" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="SystemControlHighlightAccentBrush" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="AppAccentTextBrush" />
+                    <StaticResource x:Key="AccentFillColorDefaultBrush" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="AccentTextFillColorPrimaryBrush" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="TextOnAccentFillColorPrimaryBrush" ResourceKey="AppAccentTextBrush" />
+                    <StaticResource x:Key="HyperlinkForeground" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="AppAccentBrush" />
+                    <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="AppAccentTextBrush" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
-
-            <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
-            <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
-
-            <!-- Font settings globally -->
+            <CornerRadius x:Key="ControlCornerRadius">9</CornerRadius>
+            <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
             <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable</FontFamily>
-            
+            <Style x:Key="PageTitle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource AppTextBrush}" />
+                <Setter Property="FontSize" Value="28" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="CharacterSpacing" Value="-22" />
+            </Style>
+            <Style x:Key="SectionTitle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource AppTextBrush}" />
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="Detail" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource AppSecondaryTextBrush}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+            <Style x:Key="Surface" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource AppCardBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource AppBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="16" />
+                <Setter Property="Padding" Value="18" />
+            </Style>
+            <Style x:Key="GlyphTile" TargetType="Border">
+                <Setter Property="Width" Value="36" />
+                <Setter Property="Height" Value="36" />
+                <Setter Property="Background" Value="{ThemeResource AppAccentSoftBrush}" />
+                <Setter Property="CornerRadius" Value="11" />
+            </Style>
+            <Style x:Key="SoftButton" TargetType="Button">
+                <Setter Property="Background" Value="{ThemeResource AppCardStrongBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource AppTextBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource AppBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Padding" Value="14,7" />
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualStateGroup.Transitions>
+                                            <VisualTransition To="Normal" GeneratedDuration="0:0:0.075">
+                                                <VisualTransition.GeneratedEasingFunction><CubicEase EasingMode="EaseIn" /></VisualTransition.GeneratedEasingFunction>
+                                            </VisualTransition>
+                                            <VisualTransition GeneratedDuration="0:0:0.100">
+                                                <VisualTransition.GeneratedEasingFunction><CubicEase EasingMode="EaseOut" /></VisualTransition.GeneratedEasingFunction>
+                                            </VisualTransition>
+                                        </VisualStateGroup.Transitions>
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters><Setter Target="Highlight.Opacity" Value="1" /></VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Highlight.Opacity" Value="1" />
+                                                <Setter Target="Face.Opacity" Value="0.78" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters><Setter Target="Face.Opacity" Value="0.48" /></VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" />
+                                <Border x:Name="Highlight" Background="{ThemeResource AppHighlightBrush}" BorderBrush="{ThemeResource AppStrokeBrush}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
+                                <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style TargetType="Button" BasedOn="{StaticResource SoftButton}" />
+            <Style TargetType="Button" x:Key="PrimaryAction" BasedOn="{StaticResource SoftButton}">
+                <Setter Property="Background" Value="{ThemeResource AppAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource AppAccentTextBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="FontSize" Value="14" />
+            </Style>
+            <Style TargetType="Button" x:Key="QuietAction" BasedOn="{StaticResource SoftButton}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{ThemeResource AppSecondaryTextBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="8,4" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
-

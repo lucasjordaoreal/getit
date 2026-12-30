@@ -31,7 +31,7 @@ internal static class AppUpdateDownloadDialog
             Spacing = 10,
             Children = { status, progressBar }
         };
-        var dialog = new ContentDialog
+        var dialog = new MotionDialog
         {
             Title = $"Baixando GetIt {GitHubReleaseUpdateClient.ParseStableVersionTag(release.TagName)}",
             Content = content,

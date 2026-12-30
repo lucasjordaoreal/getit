@@ -8,184 +8,191 @@
     mc:Ignorable="d"
     Background="Transparent">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <Grid Margin="24,20">
-        <Grid MaxWidth="1280" HorizontalAlignment="Stretch" RowSpacing="20">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <StackPanel Grid.Row="0" Spacing="4">
-                <TextBlock Text="Configurações" FontSize="26" FontWeight="Bold" Foreground="{ThemeResource AppTextBrush}" />
-                <TextBlock Text="Ajuste a aparência e mantenha os componentes atualizados."
-                           FontSize="14" Foreground="{ThemeResource AppSecondaryTextBrush}" />
-            </StackPanel>
-
-            <Grid x:Name="SettingsCards" Grid.Row="1" ColumnSpacing="16" RowSpacing="16" HorizontalAlignment="Stretch">
-                <VisualStateManager.VisualStateGroups>
-                    <VisualStateGroup x:Name="SettingsWindowSizeStates">
-                        <VisualState x:Name="WideSettingsLayout">
-                            <VisualState.StateTriggers>
-                                <AdaptiveTrigger MinWindowWidth="1000" />
-                            </VisualState.StateTriggers>
-                            <VisualState.Setters>
-                                <Setter Target="AppearanceCard.(Grid.ColumnSpan)" Value="1" />
-                                <Setter Target="AboutCard.(Grid.Row)" Value="1" />
-                                <Setter Target="AboutCard.(Grid.Column)" Value="1" />
-                                <Setter Target="AboutCard.(Grid.ColumnSpan)" Value="1" />
-                            </VisualState.Setters>
-                        </VisualState>
-                    </VisualStateGroup>
-                </VisualStateManager.VisualStateGroups>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <Border x:Name="AppearanceCard" Grid.ColumnSpan="2" Background="{ThemeResource AppCardBrush}" BorderBrush="{ThemeResource AppBorderBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="20">
-                    <StackPanel Spacing="20">
-                        <TextBlock Text="Aparência" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" />
-                        <InfoBar x:Name="PersistenceStatusInfoBar" IsOpen="False" IsClosable="True"
-                                 Closed="PersistenceStatusInfoBar_Closed" />
-                        <ToggleSwitch x:Name="ThemeToggle" Header="Tema claro" OffContent="Escuro" OnContent="Claro"
-                                      Toggled="ThemeToggle_Toggled" />
-                        <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Engine de mídia" FontSize="17" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource AppTextBrush}" />
-                            <TextBlock Text="O GetIt pode configurar FFmpeg/FFprobe automaticamente após seu consentimento. Também é possível selecionar uma instalação existente."
-                                       FontSize="13" Foreground="{ThemeResource AppSecondaryTextBrush}"
-                                       TextWrapping="Wrap" />
-                            <TextBlock x:Name="FfmpegFolderText" FontSize="13" Foreground="{ThemeResource AppTextBrush}"
-                                       TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Button x:Name="SelectFfmpegFolderButton" Content="Selecionar pasta"
-                                        Click="SelectFfmpegFolder_Click" MinHeight="40" />
-                                <Button x:Name="ResetFfmpegFolderButton" Content="Usar configuração automática"
-                                        Click="ResetFfmpegFolder_Click" MinHeight="40" />
-                                <ProgressRing x:Name="FfmpegProgressRing" Width="20" Height="20"
-                                              IsActive="False" Visibility="Collapsed" />
+    <Grid Padding="24,20,24,0" RowSpacing="14">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="CompactSettingsLayout" />
+                <VisualState x:Name="WideSettingsLayout">
+                    <VisualState.Setters>
+                        <Setter Target="Preferences.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="Tools.(Grid.Row)" Value="0" />
+                        <Setter Target="Tools.(Grid.Column)" Value="1" />
+                        <Setter Target="Tools.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="Tools.Margin" Value="0" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Grid>
+            <TextBlock Text="Configurações" Style="{StaticResource PageTitle}" />
+            <Border Background="{ThemeResource AppBlueSoftBrush}" CornerRadius="12" Padding="12,5" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock x:Name="AppVersionText" Foreground="{ThemeResource AppBlueBrush}" FontWeight="SemiBold" FontSize="12" />
+            </Border>
+        </Grid>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-18,0">
+            <Grid x:Name="SettingsCards" ColumnSpacing="16" Margin="0,0,18,20">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <StackPanel x:Name="Preferences" Grid.ColumnSpan="2" Spacing="16">
+                    <Border x:Name="AppearanceCard" Style="{StaticResource Surface}">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Style="{StaticResource GlyphTile}">
+                                    <FontIcon Glyph="&#xE771;" FontSize="17" Foreground="{ThemeResource AppAccentBrush}" />
+                                </Border>
+                                <TextBlock Text="Preferências" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
                             </StackPanel>
-                            <HyperlinkButton Content="Informações do release automático BtbN"
-                                             NavigateUri="https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-10-31-12-59"
-                                             HorizontalAlignment="Left" />
-                            <TextBlock Text="A configuração automática usa uma build GPLv3 e valida o hash do pacote antes de extrair. O download é direto do fornecedor; isso não é uma declaração de isenção jurídica."
-                                       FontSize="12" Foreground="{ThemeResource AppSecondaryTextBrush}"
-                                       TextWrapping="Wrap" />
-                            <InfoBar x:Name="FfmpegSettingsInfoBar" IsOpen="False" IsClosable="True" />
+                            <InfoBar x:Name="PersistenceStatusInfoBar" IsOpen="False" IsClosable="True" Closed="PersistenceStatusInfoBar_Closed" />
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Spacing="3">
+                                    <TextBlock Text="Tema claro" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="ThemeToggle" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Tema claro"
+                                              MinWidth="0" Width="46" OffContent="" OnContent="" Toggled="ThemeToggle_Toggled" />
+                            </Grid>
+                            <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Spacing="3">
+                                    <TextBlock Text="Restaurar fila ao iniciar" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" />
+                                    <TextBlock Text="Recupere links pendentes e os formatos escolhidos." Style="{StaticResource Detail}" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="RestoreQueueToggle" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Restaurar fila ao iniciar"
+                                              MinWidth="0" Width="46" OffContent="" OnContent="" Toggled="RestoreQueueToggle_Toggled" />
+                            </Grid>
                         </StackPanel>
-                        <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Runtime JavaScript para YouTube" FontSize="17" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource AppTextBrush}" />
-                            <TextBlock Text="O yt-dlp usa Deno para componentes JavaScript de alguns extratores, incluindo YouTube. O GetIt pode configurar Deno automaticamente após seu consentimento ou você pode selecionar uma instalação existente."
-                                       FontSize="13" Foreground="{ThemeResource AppSecondaryTextBrush}"
-                                       TextWrapping="Wrap" />
-                            <TextBlock x:Name="DenoFolderText" FontSize="13" Foreground="{ThemeResource AppTextBrush}"
-                                       TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Button x:Name="SelectDenoFolderButton" Content="Selecionar pasta do Deno"
-                                        Click="SelectDenoFolder_Click" MinHeight="40" />
-                                <Button x:Name="ResetDenoFolderButton" Content="Usar configuração automática"
-                                        Click="ResetDenoFolder_Click" MinHeight="40" />
-                                <ProgressRing x:Name="DenoProgressRing" Width="20" Height="20"
-                                              IsActive="False" Visibility="Collapsed" />
+                    </Border>
+                    <Border x:Name="CookiesCard" Style="{StaticResource Surface}">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Style="{StaticResource GlyphTile}">
+                                    <FontIcon Glyph="&#xE72E;" FontSize="17" Foreground="{ThemeResource AppAccentBrush}" />
+                                </Border>
+                                <TextBlock Text="Cookies do YouTube" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
                             </StackPanel>
-                            <HyperlinkButton Content="Release oficial Deno 2.7.1"
-                                             NavigateUri="https://github.com/denoland/deno/releases/tag/v2.7.1"
-                                             HorizontalAlignment="Left" />
-                            <TextBlock Text="O yt-dlp oficial PyInstaller já inclui os scripts EJS. O GetIt não baixa scripts separados."
-                                       FontSize="12" Foreground="{ThemeResource AppSecondaryTextBrush}"
-                                       TextWrapping="Wrap" />
-                            <InfoBar x:Name="DenoSettingsInfoBar" IsOpen="False" IsClosable="True" />
-                        </StackPanel>
-                        <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Cookies do YouTube" FontSize="17" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource AppTextBrush}" />
-                            <TextBlock Text="Opcional. Se o YouTube pedir login, selecione um arquivo cookies.txt no formato Netscape. Ele dá acesso à sua sessão. Não o compartilhe."
-                                       FontSize="13" Foreground="{ThemeResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="Se o YouTube pedir login, escolha um cookies.txt no formato Netscape. O arquivo dá acesso à sua sessão. Não o compartilhe." Style="{StaticResource Detail}" />
                             <TextBlock x:Name="YouTubeCookiesText" FontSize="13" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Button Content="Selecionar arquivo" Click="SelectYouTubeCookies_Click" MinHeight="40" />
-                                <Button x:Name="RemoveYouTubeCookiesButton" Content="Remover" Click="RemoveYouTubeCookies_Click" MinHeight="40" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Selecionar arquivo" Click="SelectYouTubeCookies_Click" MinHeight="36" />
+                                <Button x:Name="RemoveYouTubeCookiesButton" Content="Remover" Click="RemoveYouTubeCookies_Click" MinHeight="36" />
                             </StackPanel>
                             <InfoBar x:Name="YouTubeCookiesError" Severity="Error" IsOpen="False" />
                         </StackPanel>
-                        <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
+                    </Border>
+                    <Border x:Name="UpdatesCard" Style="{StaticResource Surface}">
                         <StackPanel Spacing="12">
-                            <Button Content="Executar diagnóstico das ferramentas" Click="RunDiagnostics_Click" />
-                            <InfoBar x:Name="DiagnosticsResult" IsOpen="False" IsClosable="True" />
-                            <TextBlock Text="Atualizações" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" />
-                            <ToggleSwitch x:Name="AppAutoUpdateToggle" Header="Atualizar o GetIt automaticamente"
-                                          OffContent="Desativado" OnContent="Ativado"
-                                          Toggled="AppAutoUpdateToggle_Toggled" />
-                            <TextBlock Text="Quando houver uma nova versão, o GetIt avisará e pedirá confirmação antes de instalar."
-                                       FontSize="13" Foreground="{ThemeResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
-                            <ToggleSwitch x:Name="YtDlpAutoUpdateToggle" Header="Atualizar o yt-dlp automaticamente"
-                                          OffContent="Desativado" OnContent="Ativado"
-                                          Toggled="YtDlpAutoUpdateToggle_Toggled" />
-                            <TextBlock Text="O yt-dlp será verificado e atualizado ao iniciar o aplicativo."
-                                       FontSize="13" Foreground="{ThemeResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Style="{StaticResource GlyphTile}">
+                                    <FontIcon Glyph="&#xE895;" FontSize="17" Foreground="{ThemeResource AppAccentBrush}" />
+                                </Border>
+                                <TextBlock Text="Atualizações" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Spacing="3">
+                                    <TextBlock Text="Verificar atualizações do GetIt" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" />
+                                    <TextBlock Text="Você confirma antes de instalar a nova versão." Style="{StaticResource Detail}" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="AppAutoUpdateToggle" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Verificar atualizações do GetIt"
+                                              MinWidth="0" Width="46" OffContent="" OnContent="" Toggled="AppAutoUpdateToggle_Toggled" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <Button x:Name="CheckAppUpdateButton" Content="Verificar atualização do GetIt"
-                                        Click="CheckAppUpdate_Click" MinWidth="220" MinHeight="40" />
+                                        Click="CheckAppUpdate_Click" MinWidth="220" MinHeight="36" />
                                 <ProgressRing x:Name="AppUpdateProgressRing" Width="20" Height="20" IsActive="False"
                                               Visibility="Collapsed" />
                             </StackPanel>
                             <InfoBar x:Name="AppUpdateStatusInfoBar" IsOpen="False" IsClosable="False" />
+                            <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Spacing="3">
+                                    <TextBlock Text="Atualizar yt-dlp ao iniciar" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="YtDlpAutoUpdateToggle" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Atualizar yt-dlp ao iniciar"
+                                              MinWidth="0" Width="46" OffContent="" OnContent="" Toggled="YtDlpAutoUpdateToggle_Toggled" />
+                            </Grid>
                             <StackPanel Spacing="5">
                                 <TextBlock x:Name="YtDlpInstalledVersionText" Text="yt-dlp instalado: verificando…" FontSize="13" Foreground="{ThemeResource AppTextBrush}" TextWrapping="Wrap" />
                                 <TextBlock x:Name="YtDlpLatestVersionText" Text="Última versão estável: verificando…" FontSize="13" Foreground="{ThemeResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <Button x:Name="UpdateButton" Content="Verificar versão do yt-dlp"
-                                        Click="UpdateYtDlp_Click" MinHeight="40" />
+                                        Click="UpdateYtDlp_Click" MinHeight="36" />
                                 <ProgressRing x:Name="UpdateProgressRing" Width="20" Height="20" IsActive="False"
                                               Visibility="Collapsed" />
                             </StackPanel>
                             <Button x:Name="InstallYtDlpUpdateButton" Content="Atualizar yt-dlp" Click="InstallYtDlpUpdate_Click"
-                                    Visibility="Collapsed" MinHeight="40" HorizontalAlignment="Left" Background="{ThemeResource AppAccentBrush}"
+                                    Visibility="Collapsed" MinHeight="36" HorizontalAlignment="Left" Background="{ThemeResource AppAccentBrush}"
                                     Foreground="{ThemeResource AppAccentTextBrush}" />
                             <InfoBar x:Name="UpdateStatusInfoBar" IsOpen="False" IsClosable="False" />
-                            <Border Height="1" Background="{ThemeResource AppBorderBrush}" Margin="0,8" />
-                            <TextBlock Text="Fila de downloads" FontSize="17" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource AppTextBrush}" />
-                            <ToggleSwitch x:Name="RestoreQueueToggle" Header="Restaurar fila ao iniciar"
-                                          OffContent="Desativado" OnContent="Ativado"
-                                          Toggled="RestoreQueueToggle_Toggled" />
-                            <TextBlock Text="Permite recuperar links e preferências de downloads pendentes quando você abrir o GetIt novamente."
-                                       FontSize="13" Foreground="{ThemeResource AppSecondaryTextBrush}"
-                                       TextWrapping="Wrap" />
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <Border x:Name="AboutCard" Grid.Row="1" Grid.ColumnSpan="2" Background="{ThemeResource AppCardBrush}" BorderBrush="{ThemeResource AppBorderBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="20">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="Sobre" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" />
-                        <TextBlock x:Name="AppVersionText" FontSize="14" Foreground="{ThemeResource AppTextBrush}" />
-                        <TextBlock Text="Desenvolvido por Lucas Jordão" FontSize="13"
-                                   Foreground="{ThemeResource AppSecondaryTextBrush}" TextWrapping="Wrap" />
-                        <HyperlinkButton Content="GitHub do GetIt"
-                                         NavigateUri="https://github.com/lucasjordaoreal/getit"
-                                         HorizontalAlignment="Left" />
-                        <Button Content="Licenças de terceiros"
-                                Click="OpenThirdPartyLicenses_Click"
-                                HorizontalAlignment="Left" />
-                        <InfoBar x:Name="LicenseOpenStatusInfoBar" IsOpen="False" IsClosable="True" />
-                    </StackPanel>
-                </Border>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="Tools" Grid.Row="1" Grid.ColumnSpan="2" Spacing="16" Margin="0,16,0,0">
+                    <Border x:Name="MediaCard" Style="{StaticResource Surface}">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Style="{StaticResource GlyphTile}">
+                                    <FontIcon Glyph="&#xE714;" FontSize="17" Foreground="{ThemeResource AppAccentBrush}" />
+                                </Border>
+                                <TextBlock Text="FFmpeg e FFprobe" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="Conversão de áudio e vídeo. Escolha uma instalação existente ou autorize a configuração automática." Style="{StaticResource Detail}" />
+                            <TextBlock x:Name="FfmpegFolderText" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource AppTextBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="SelectFfmpegFolderButton" Content="Escolher pasta" Click="SelectFfmpegFolder_Click" MinHeight="36" />
+                                <Button x:Name="ResetFfmpegFolderButton" Content="Usar automático" Click="ResetFfmpegFolder_Click" MinHeight="36" />
+                                <ProgressRing x:Name="FfmpegProgressRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                            </StackPanel>
+                            <TextBlock Text="No modo automático, o GetIt baixa o pacote GPLv3 do fornecedor e confere o hash antes de extrair." FontSize="12" Style="{StaticResource Detail}" />
+                            <HyperlinkButton Content="Versão do FFmpeg no GitHub" Padding="0" NavigateUri="https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-10-31-12-59" />
+                            <InfoBar x:Name="FfmpegSettingsInfoBar" IsOpen="False" IsClosable="True" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="RuntimeCard" Style="{StaticResource Surface}">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Style="{StaticResource GlyphTile}">
+                                    <FontIcon Glyph="&#xE943;" FontSize="17" Foreground="{ThemeResource AppAccentBrush}" />
+                                </Border>
+                                <TextBlock Text="Deno" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="Executa JavaScript em sites como o YouTube. Escolha uma instalação existente ou autorize a configuração automática." Style="{StaticResource Detail}" />
+                            <TextBlock x:Name="DenoFolderText" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource AppTextBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="SelectDenoFolderButton" Content="Escolher pasta" Click="SelectDenoFolder_Click" MinHeight="36" />
+                                <Button x:Name="ResetDenoFolderButton" Content="Usar automático" Click="ResetDenoFolder_Click" MinHeight="36" />
+                                <ProgressRing x:Name="DenoProgressRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                            </StackPanel>
+                            <TextBlock Text="Os scripts EJS vêm com o yt-dlp oficial. O GetIt não baixa scripts separados." FontSize="12" Style="{StaticResource Detail}" />
+                            <HyperlinkButton Content="Deno 2.7.1 no GitHub" Padding="0" NavigateUri="https://github.com/denoland/deno/releases/tag/v2.7.1" />
+                            <InfoBar x:Name="DenoSettingsInfoBar" IsOpen="False" IsClosable="True" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="AboutCard" Style="{StaticResource Surface}">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Style="{StaticResource GlyphTile}">
+                                    <FontIcon Glyph="&#xE946;" FontSize="17" Foreground="{ThemeResource AppAccentBrush}" />
+                                </Border>
+                                <TextBlock Text="Suporte e licenças" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button Content="Executar diagnóstico" Click="RunDiagnostics_Click" HorizontalAlignment="Stretch" />
+                            <InfoBar x:Name="DiagnosticsResult" IsOpen="False" IsClosable="True" />
+                            <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
+                            <TextBlock Text="Desenvolvido por Lucas Jordão" Style="{StaticResource Detail}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <HyperlinkButton Content="GitHub do GetIt" Padding="0" NavigateUri="https://github.com/lucasjordaoreal/getit" />
+                                <Button Content="Licenças de terceiros" Click="OpenThirdPartyLicenses_Click" />
+                            </StackPanel>
+                            <InfoBar x:Name="LicenseOpenStatusInfoBar" IsOpen="False" IsClosable="True" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Grid>
-        </Grid>
+        </ScrollViewer>
     </Grid>
-    </ScrollViewer>
 </Page>
