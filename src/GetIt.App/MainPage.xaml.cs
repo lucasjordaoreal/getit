@@ -24,15 +24,24 @@ public sealed partial class MainPage : Page
     public static ElementTheme CurrentTheme { get; set; } = ElementTheme.Default;
     private static bool _mainWindowReadyNotified;
 
-    // Loaded settings (kept in memory so we can update only the Theme field on toggle)
-    private AppSettings _settings = new();
-    private bool _initialDependencyPromptShown;
+    private AppSettings? _startupSettings;
     private bool _dependencySetupBusy;
 
-    public MainPageViewModel ViewModel { get; } = new();
+    public MainPageViewModel ViewModel { get; }
 
     public MainPage()
     {
+        _startupSettings = SettingsService.LoadSettings();
+        IDownloadService service = new DownloadService();
+#if DEBUG
+        if (LayoutRegressionProbe.IsEnabled)
+        {
+            service = LayoutRegressionProbe.StartupService;
+            _startupSettings.RestoreQueueOnStartup = false;
+            _startupSettings.IsAutoPasteEnabled = false;
+        }
+#endif
+        ViewModel = new MainPageViewModel(service, _startupSettings);
         InitializeComponent();
         ViewModel.PlaylistSelectionRequested = ShowPlaylistSelectionAsync;
         Unloaded += (_, _) => ViewModel.DeactivateClipboardMonitoring();
@@ -276,19 +285,16 @@ public sealed partial class MainPage : Page
         await ShowDependencySetupPromptAsync();
     }
 
-    private async Task ShowDependencySetupPromptAsync(bool showAlreadyConfiguredMessage = true)
+    private async Task ShowDependencySetupPromptAsync()
     {
         if (_dependencySetupBusy) return;
 
         await ViewModel.RefreshEngineHealthAsync();
         if (string.IsNullOrWhiteSpace(ViewModel.EngineStatusMessage))
         {
-            if (showAlreadyConfiguredMessage)
-            {
-                DependencySetupInfoBar.Severity = InfoBarSeverity.Success;
-                DependencySetupInfoBar.Message = "FFmpeg, FFprobe e Deno já estão configurados.";
-                DependencySetupInfoBar.IsOpen = true;
-            }
+            DependencySetupInfoBar.Severity = InfoBarSeverity.Success;
+            DependencySetupInfoBar.Message = "FFmpeg, FFprobe e Deno já estão configurados.";
+            DependencySetupInfoBar.IsOpen = true;
             return;
         }
 
@@ -657,36 +663,24 @@ public sealed partial class MainPage : Page
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        // --- Theme resolution ---
-        // Priority: saved user preference > Windows system theme
-        _settings = SettingsService.LoadSettings();
-        ViewModel.InputError = SettingsService.LastLoadWarning ?? string.Empty;
-
-        string resolvedTheme = _settings.Theme ?? SettingsService.GetWindowsTheme();
+        var settings = _startupSettings ?? SettingsService.LoadSettings();
+        _startupSettings = null;
+        string resolvedTheme = settings.Theme ?? SettingsService.GetWindowsTheme();
         CurrentTheme = resolvedTheme == "Light" ? ElementTheme.Light : ElementTheme.Dark;
-
         ApplyTheme(CurrentTheme);
-        await PromptRestoreQueueAsync();
-        if (!_initialDependencyPromptShown)
-        {
-            _initialDependencyPromptShown = true;
-            await ShowDependencySetupPromptAsync(showAlreadyConfiguredMessage: false);
-#if DEBUG
-            if (!LayoutRegressionProbe.IsEnabled)
-#endif
-                NotifyMainWindowReady();
-        }
-#if DEBUG
-        if (!LayoutRegressionProbe.IsEnabled)
-#endif
-            ViewModel.ActivateClipboardMonitoring();
-    }
+        ViewModel.ActivateClipboardMonitoring();
 
-    private static void NotifyMainWindowReady()
-    {
-        if (_mainWindowReadyNotified) return;
+        // Report missing tools inline. Only the setup button opens the consent dialog.
+        var healthCheck = !_mainWindowReadyNotified || !string.IsNullOrWhiteSpace(ViewModel.EngineStatusMessage)
+            ? ViewModel.RefreshEngineHealthAsync() : Task.CompletedTask;
+        await PromptRestoreQueueAsync();
+        await healthCheck;
+#if DEBUG
+        if (LayoutRegressionProbe.IsEnabled) return;
+#endif
+        if (_mainWindowReadyNotified || !IsLoaded) return;
         _mainWindowReadyNotified = true;
-        App.OnMainWindowReady();
+        App.OnMainWindowReady(settings);
     }
 
     private async Task PromptRestoreQueueAsync()

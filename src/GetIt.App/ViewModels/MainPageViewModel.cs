@@ -38,7 +38,7 @@ public partial class MainPageViewModel : ObservableObject
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcherQueue;
     private readonly HashSet<DownloadItemViewModel> _observedItems = new();
     private string _lastClipboardText = string.Empty;
-    private bool _isClipboardMonitoringActive;
+    internal bool IsClipboardMonitoringActive { get; private set; }
     private bool _isClipboardSubscribed;
     private bool _isReadingClipboard;
     private bool _isInitializing = true;
@@ -49,6 +49,8 @@ public partial class MainPageViewModel : ObservableObject
     private CancellationTokenSource? _playlistPreviewCts;
     private TaskCompletionSource? _playlistPreviewFinished;
     private Task _queueSaveTask = Task.CompletedTask;
+    private readonly CancellationTokenSource _healthLifetime = new();
+    private Task _healthCheck = Task.CompletedTask;
     private TaskCompletionSource? _queueOperationFinished;
 
     [ObservableProperty]
@@ -113,6 +115,7 @@ public partial class MainPageViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PauseText))]
     [NotifyPropertyChangedFor(nameof(TransferSummary))]
+    [NotifyPropertyChangedFor(nameof(QueueSummary))]
     public partial bool IsPaused { get; set; }
     public string PauseText => IsPaused ? "Retomar" : "Pausar";
 
@@ -146,7 +149,7 @@ public partial class MainPageViewModel : ObservableObject
             if (percent > baseline + 0.1 && percent < 100)
             {
                 var seconds = (Environment.TickCount64 - _started) / 1000d * (100 - percent) / (percent - baseline);
-                eta = $"  ·  ≈ {TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 86399)):g} restantes";
+                eta = $"  ·  ≈ {TimeSpan.FromSeconds(Math.Ceiling(Math.Clamp(seconds, 1, 86399))):hh\\:mm\\:ss} restantes";
             }
             return $"{percent:F0}%  ·  {speed:N2} MB/s{eta}";
         }
@@ -233,6 +236,7 @@ public partial class MainPageViewModel : ObservableObject
     public partial bool IsCancelling { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InputErrorVisibility))]
     public partial string InputError { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -251,6 +255,7 @@ public partial class MainPageViewModel : ObservableObject
     public Visibility IsNotDownloadingVisibility => IsDownloadingAll ? Visibility.Collapsed : Visibility.Visible;
     public Visibility HasItemsVisibility => DownloadQueue.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility IsQueueEmptyVisibility => DownloadQueue.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility InputErrorVisibility => string.IsNullOrWhiteSpace(InputError) ? Visibility.Collapsed : Visibility.Visible;
     public Visibility EngineStatusVisibility => string.IsNullOrWhiteSpace(EngineStatusMessage) ? Visibility.Collapsed : Visibility.Visible;
     public Visibility IsLoadingPlaylistVisibility => IsLoadingPlaylist ? Visibility.Visible : Visibility.Collapsed;
     public string DownloadButtonText => IsDownloadingAll ? "Baixando…" : DownloadQueue.Count > 1 ? "Baixar fila" : "Baixar";
@@ -263,6 +268,7 @@ public partial class MainPageViewModel : ObservableObject
             if (count == 0) return "Nenhum item na fila";
             if (IsCancelling) return "Cancelando downloads…";
             var completed = DownloadQueue.Count(item => item.IsDownloadComplete);
+            if (IsPaused) return $"{completed} de {count} concluídos · fila pausada";
             if (IsDownloadingAll) return $"{completed} de {count} concluídos · download em andamento";
             var fetching = DownloadQueue.Count(item => item.IsFetching);
             if (fetching > 0) return $"{count} na fila · {fetching} em análise";
@@ -282,7 +288,11 @@ public partial class MainPageViewModel : ObservableObject
     {
     }
 
-    public MainPageViewModel(IDownloadService downloadService)
+    public MainPageViewModel(IDownloadService downloadService) : this(downloadService, SettingsService.LoadSettings())
+    {
+    }
+
+    internal MainPageViewModel(IDownloadService downloadService, AppSettings settings)
     {
         _downloadService = downloadService ?? throw new ArgumentNullException(nameof(downloadService));
         _playlistPreviewService = downloadService as IPlaylistPreviewService;
@@ -290,7 +300,6 @@ public partial class MainPageViewModel : ObservableObject
         _queuePersistenceService = new DownloadQueuePersistenceService();
         _dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         DownloadQueue.CollectionChanged += DownloadQueue_CollectionChanged;
-        var settings = SettingsService.LoadSettings();
         SetOptions(settings.Downloads, false, false);
         IsQueuePersistenceEnabled = settings.RestoreQueueOnStartup;
         SettingsService.QueuePersistenceSettingChanged += QueuePersistenceSettingChanged;
@@ -300,49 +309,54 @@ public partial class MainPageViewModel : ObservableObject
         IsAutoPasteEnabled = settings.IsAutoPasteEnabled;
         InputError = SettingsService.LastLoadWarning ?? string.Empty;
         _isInitializing = false;
-        if (_downloadService is IDownloadEngineHealthProvider engineHealthProvider)
-        {
-            _ = CheckEngineHealthAsync(engineHealthProvider);
-        }
     }
 
     private async Task CheckEngineHealthAsync(IDownloadEngineHealthProvider engineHealthProvider)
     {
         try
         {
-            EngineStatusMessage = await engineHealthProvider.GetEngineProblemAsync() ?? string.Empty;
+            // Path resolution and Process.Start can block before the first await.
+            var token = _healthLifetime.Token;
+            var problem = await Task.Run(() => engineHealthProvider.GetEngineProblemAsync(token), token);
+            if (!_isShuttingDown) EngineStatusMessage = problem ?? string.Empty;
+        }
+        catch (OperationCanceledException) when (_isShuttingDown)
+        {
         }
         catch (Exception exception)
         {
-            AppLogger.LogException(exception, "Could not check the download engine at startup");
+            if (_isShuttingDown) return;
+            AppLogger.LogException(exception, "Could not check the download engine");
             EngineStatusMessage = "Não foi possível verificar as ferramentas. Use Configurar automaticamente ou confira yt-dlp.exe em Engine\\Bin e as pastas em Configurações.";
         }
     }
 
     public Task RefreshEngineHealthAsync()
     {
-        return _downloadService is IDownloadEngineHealthProvider engineHealthProvider
-            ? CheckEngineHealthAsync(engineHealthProvider)
-            : Task.CompletedTask;
+        if (_isShuttingDown || _downloadService is not IDownloadEngineHealthProvider provider)
+            return Task.CompletedTask;
+        if (_healthCheck.IsCompleted)
+            _healthCheck = CheckEngineHealthAsync(provider);
+        return _healthCheck;
     }
 
     public void ActivateClipboardMonitoring()
     {
         if (_isShuttingDown) return;
-        _isClipboardMonitoringActive = true;
+        IsClipboardMonitoringActive = true;
         UpdateClipboardSubscription();
         if (IsAutoPasteEnabled) _ = ReadClipboardIfAppropriateAsync();
     }
 
     public void DeactivateClipboardMonitoring()
     {
-        _isClipboardMonitoringActive = false;
+        IsClipboardMonitoringActive = false;
         UpdateClipboardSubscription();
     }
 
     private void UpdateClipboardSubscription()
     {
-        var shouldSubscribe = _isClipboardMonitoringActive && IsAutoPasteEnabled && !_isShuttingDown;
+        var shouldSubscribe = IsClipboardMonitoringActive && IsAutoPasteEnabled && !_isShuttingDown;
         if (shouldSubscribe == _isClipboardSubscribed) return;
         if (shouldSubscribe) Clipboard.ContentChanged += Clipboard_ContentChanged;
         else Clipboard.ContentChanged -= Clipboard_ContentChanged;
@@ -388,7 +402,7 @@ public partial class MainPageViewModel : ObservableObject
             }
         }
         UpdateClipboardSubscription();
-        if (value && _isClipboardMonitoringActive) _ = ReadClipboardIfAppropriateAsync();
+        if (value && IsClipboardMonitoringActive) _ = ReadClipboardIfAppropriateAsync();
     }
 
     partial void OnUrlChanged(string value) => InputError = string.Empty;
@@ -648,17 +662,13 @@ public partial class MainPageViewModel : ObservableObject
     private async Task FetchMetadataAndRefreshEngineAsync(DownloadItemViewModel item)
     {
         await item.FetchMetadataAsync();
-        if (!_isShuttingDown && _downloadService is IDownloadEngineHealthProvider engineHealthProvider)
-        {
-            await CheckEngineHealthAsync(engineHealthProvider);
-        }
+        await RefreshEngineHealthAsync();
     }
 
     private async Task FetchBatchMetadataAndRefreshEngineAsync(IReadOnlyCollection<DownloadItemViewModel> items)
     {
         await Task.WhenAll(items.Select(item => item.FetchMetadataAsync()));
-        if (!_isShuttingDown && _downloadService is IDownloadEngineHealthProvider engineHealthProvider)
-            await CheckEngineHealthAsync(engineHealthProvider);
+        await RefreshEngineHealthAsync();
     }
 
     private void DownloadQueue_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -771,6 +781,8 @@ public partial class MainPageViewModel : ObservableObject
     {
         if (_isShuttingDown) return;
         _isShuttingDown = true;
+        _healthLifetime.Cancel();
+        _healthLifetime.Dispose();
         DeactivateClipboardMonitoring();
         _queueService.CancelAll(DownloadQueue);
         _playlistPreviewCts?.Cancel();
@@ -858,8 +870,7 @@ public partial class MainPageViewModel : ObservableObject
             if (entry.Item.IsError)
                 entry.Item.StatusMessage = "Não foi possível atualizar os dados deste link. Tente analisar novamente.";
         }));
-        if (!_isShuttingDown && _downloadService is IDownloadEngineHealthProvider engineHealthProvider)
-            await CheckEngineHealthAsync(engineHealthProvider);
+        await RefreshEngineHealthAsync();
         ScheduleQueueSave();
     }
 
