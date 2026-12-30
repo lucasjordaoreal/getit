@@ -15,6 +15,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
+using Windows.Graphics.Imaging;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace GetIt_App;
 
@@ -43,6 +45,8 @@ internal static class LayoutRegressionProbe
         try
         {
             Directory.CreateDirectory(outputDirectory);
+            Application.Current.UnhandledException += (_, error) =>
+                File.WriteAllText(Path.Combine(outputDirectory, "exception.txt"), error.Message + Environment.NewLine + error.Exception);
             await SettleAsync(frame);
             var page = frame.Content as MainPage ?? throw new InvalidOperationException("The download page is not loaded.");
             viewModel = page.ViewModel;
@@ -104,6 +108,12 @@ internal static class LayoutRegressionProbe
             finally { await commandModel.ShutdownAsync(); }
 
             viewModel.DownloadQueue.Clear();
+            viewModel.DownloadFolder = @"C:\Downloads";
+            await SettleAsync(page);
+            var root = (FrameworkElement)window.Content;
+            root.RequestedTheme = page.RequestedTheme = ElementTheme.Dark;
+            await SettleAsync(page);
+            await CaptureAsync(window, outputDirectory, "downloads");
             viewModel.DownloadFolder = @"G:\" + string.Concat(Enumerable.Repeat("pasta-com-nome-muito-comprido\\", 80));
             var item = new DownloadItemViewModel("https://example.invalid/layout-check", fakeService);
             item.AvailableFormats.Add(new VideoFormat
@@ -203,9 +213,30 @@ internal static class LayoutRegressionProbe
                 }
             }
 
+            item.Metadata = new VideoMetadata { Id = "synthetic", Title = "Viagem pela costa", DurationString = "04:32", Thumbnail = string.Empty };
+            item.IsError = false;
+            item.HasFileConflict = false;
+            item.StatusMessage = "Download em andamento";
+            item.Eta = "00:18";
+            item.Speed = "4,8 MB/s";
+            item.Progress = 63;
+            viewModel.DownloadFolder = @"C:\Downloads";
+            viewModel.IsDownloadingAll = item.IsDownloading = item.IsQueueLocked = true;
+            await SettleAsync(page);
+            await CaptureAsync(window, outputDirectory, "queue");
+            await CheckNavigationAsync(window, frame, page, outputDirectory, report);
+            report.Check("navigation/queue-intact", viewModel.DownloadQueue.Single() == item && item.IsDownloading);
             viewModel.IsDownloadingAll = false;
             item.IsDownloading = false;
             item.IsQueueLocked = false;
+            var nextItem = new DownloadItemViewModel("https://example.invalid/second", fakeService);
+            viewModel.DownloadQueue.Add(nextItem);
+            await SettleAsync(page);
+            viewModel.DownloadQueue.Remove(item);
+            await SettleAsync(page);
+            var queue = (ListView)page.FindName("QueueList");
+            report.Check("motion/queue-reflow", queue.ContainerFromIndex(0) is ListViewItem row &&
+                Measure(row, page).Y <= Measure(queue, page).Y + 12);
             viewModel.DownloadQueue.Clear();
             await SettleAsync(page);
             var emptyStart = FindButton(page, viewModel.DownloadAllCommand);
@@ -227,6 +258,10 @@ internal static class LayoutRegressionProbe
                     presenter.PreferredMinimumWidth ?? 800, presenter.PreferredMinimumHeight ?? 560));
                 await SettleAsync(page);
                 CheckLinkActions(page, report, "minimum");
+                viewModel.EngineStatusMessage = string.Empty;
+                await SettleAsync(page);
+                await CaptureAsync(window, outputDirectory, "compact");
+                await CheckNavigationAsync(window, frame, page, outputDirectory, report, true);
             }
             else report.Check("window/overlapped-presenter", false);
         }
@@ -257,6 +292,105 @@ internal static class LayoutRegressionProbe
             }
             finally { window.Close(); }
         }
+    }
+
+    private static async Task CheckNavigationAsync(MainWindow window, Frame frame, MainPage page,
+        string directory, ProbeReport report, bool compact = false)
+    {
+        var root = (FrameworkElement)window.Content;
+        var suffix = compact ? "-compact" : "";
+        var rail = (Grid)root.FindName("Rail");
+        var initialMotion = Motion.Enabled;
+        var dialog = new MotionDialog
+        {
+            XamlRoot = root.XamlRoot,
+            Title = "Opções de download",
+            Content = "Teste de interrupção",
+            CloseButtonText = "Cancelar"
+        };
+        if (compact) Motion.SetEnabled(false);
+        var result = dialog.ShowAsync().AsTask();
+        await Task.Delay(90);
+        report.Check("dialog/scale-tracks" + suffix, dialog.ScaleTracks >= 4);
+        dialog.Hide();
+        report.Check("dialog/interrupt" + suffix,
+            await result.WaitAsync(TimeSpan.FromSeconds(4)) == ContentDialogResult.None);
+        if (!compact)
+        {
+            Motion.SetEnabled(false);
+            window.ProbeRail(false);
+            report.Check("motion/instant-collapse", rail.Width == 68);
+            window.ProbeRail(true);
+            report.Check("motion/instant-expand", rail.Width == 200);
+            window.ProbeRail(false);
+            Motion.SetEnabled(initialMotion);
+            window.ProbeRail(true);
+            await Task.Delay(85);
+            var before = rail.Width;
+            window.ProbeRail(false);
+            report.Check("motion/interrupt", !initialMotion || Math.Abs(rail.Width - before) < 1);
+            await Task.Delay(45);
+            Motion.SetEnabled(false);
+            report.Check("motion/reduced-mid-transition", rail.Width == 68);
+            Motion.SetEnabled(initialMotion);
+            await SettleAsync(rail);
+            report.Check("motion/collapsed", rail.Width == 68);
+            window.ProbeRail(root.ActualWidth >= 1040);
+            await SettleAsync(rail);
+        }
+        root.RequestedTheme = compact ? ElementTheme.Dark : ElementTheme.Light;
+        ((RadioButton)root.FindName("HistoryTab")).IsChecked = true;
+        await SettleAsync(frame);
+        var history = (HistoryPage)frame.Content;
+        var player = (Border)history.FindName("PlayerPane");
+        var list = (ListView)history.FindName("HistoryList");
+        report.Check("history/layout" + suffix, player.ActualWidth > 0 && list.ActualHeight > 0 &&
+            Grid.GetRow(player) == (history.ActualWidth >= 760 ? 0 : 1));
+        await CaptureAsync(window, directory, "history" + suffix);
+        ((TextBox)history.FindName("HistorySearchBox")).Text = "xyz";
+        await SettleAsync(history);
+        report.Check("history/search" + suffix, list.Visibility == Visibility.Collapsed);
+        window.NavigateToSettings();
+        await SettleAsync(frame);
+        var settings = (SettingsPage)frame.Content;
+        var tools = (StackPanel)settings.FindName("Tools");
+        report.Check("settings/columns" + suffix, Grid.GetColumn(tools) == (settings.ActualWidth >= 810 ? 1 : 0));
+        report.Check("settings/buttons-fit" + suffix, Descendants<Button>(settings)
+            .Where(b => b.ActualWidth > 0).All(b => Measure(b, settings).X + b.ActualWidth <= settings.ActualWidth + Tolerance));
+        await CaptureAsync(window, directory, "settings" + suffix);
+        if (!compact)
+        {
+            var width = frame.Width;
+            frame.Width = 720;
+            await SettleAsync(frame);
+            report.Check("settings/resize-compact", Grid.GetColumn(tools) == 0);
+            frame.Width = width;
+            await SettleAsync(frame);
+            report.Check("settings/resize-back", Grid.GetColumn(tools) == (settings.ActualWidth >= 810 ? 1 : 0));
+        }
+        ((RadioButton)root.FindName("DownloadsTab")).IsChecked = true;
+        await SettleAsync(frame);
+        report.Check("navigation/downloads-preserved" + suffix, ReferenceEquals(frame.Content, page));
+        report.Check("navigation/downloads-visible" + suffix,
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(page).Opacity > 0.99);
+        Motion.SetEnabled(initialMotion);
+    }
+
+    private static async Task CaptureAsync(MainWindow window, string directory, string name)
+    {
+        if (Environment.GetEnvironmentVariable("GETIT_LAYOUT_SNAPSHOTS") != "1") return;
+        var image = new RenderTargetBitmap();
+        await image.RenderAsync(window.Content);
+        var buffer = await image.GetPixelsAsync();
+        using var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer);
+        var data = new byte[buffer.Length];
+        reader.ReadBytes(data);
+        using var file = File.Create(Path.Combine(directory, name + ".png"));
+        using var stream = file.AsRandomAccessStream();
+        var png = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
+        png.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)image.PixelWidth,
+            (uint)image.PixelHeight, 96, 96, data);
+        await png.FlushAsync();
     }
 
     private static void CheckLinkActions(MainPage page, ProbeReport report, string size)

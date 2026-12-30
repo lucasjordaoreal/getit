@@ -21,6 +21,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         this.InitializeComponent();
+        Motion.Observe(WindowRoot);
+        Motion.MotionDisabled += FinishResize;
         ExtendsContentIntoTitleBar = true;
         ConfigureWindow();
         AppWindow.Changed += AppWindow_Changed;
@@ -35,6 +37,8 @@ public sealed partial class MainWindow : Window
         };
         Closed += async (_, _) =>
         {
+            Motion.MotionDisabled -= FinishResize;
+            Motion.Detach();
             _status?.Dispose();
             AppWindow.Changed -= AppWindow_Changed;
             if (_downloadPage is not null)
@@ -88,53 +92,101 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint window);
 
-    private void NavView_Loaded(object sender, RoutedEventArgs e)
+    private const int CompactWidth = 68;
+    private const int FullWidth = 200;
+    private bool _expanded;
+    private bool? _userChoice;
+    private int _section;
+    private Storyboard? _resize;
+
+    private void Shell_Loaded(object sender, RoutedEventArgs e)
     {
         if (_navigationInitialized) return;
         _navigationInitialized = true;
-        NavView.SelectedItem = NavView.MenuItems[0];
-        if (RootFrame.CurrentSourcePageType != typeof(MainPage))
-            RootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
+        SetExpanded(WindowRoot.ActualWidth >= 1040, false);
+        DownloadsTab.IsChecked = true;
 #if DEBUG
-        if (LayoutRegressionProbe.IsEnabled)
-        {
-            _ = LayoutRegressionProbe.RunAsync(this, RootFrame);
-            return;
-        }
+        if (LayoutRegressionProbe.IsEnabled) _ = LayoutRegressionProbe.RunAsync(this, RootFrame);
 #endif
     }
 
-    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private void Shell_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        Type pageType;
-
-        if (args.IsSettingsSelected)
-        {
-            pageType = typeof(SettingsPage);
-        }
-        else if (args.SelectedItem is NavigationViewItem item)
-        {
-            var tag = item.Tag?.ToString();
-            pageType = tag switch
-            {
-                "Home" => typeof(MainPage),
-                "History" => typeof(HistoryPage),
-                _ => typeof(MainPage)
-            };
-        }
-        else
-        {
-            pageType = typeof(MainPage);
-        }
-
-        if (RootFrame.CurrentSourcePageType != pageType)
-        {
-            RootFrame.Navigate(pageType, null, args.RecommendedNavigationTransitionInfo);
-        }
+        if (!_navigationInitialized) return;
+        var width = e.NewSize.Width;
+        var expanded = width >= 910 && (_userChoice ?? width >= 1040);
+        if (_expanded != expanded) SetExpanded(expanded, true);
     }
 
-    public void NavigateToSettings()
+    private void ToggleMenu(object sender, RoutedEventArgs e)
     {
-        NavView.SelectedItem = NavView.SettingsItem;
+        _userChoice = !_expanded;
+        SetExpanded(!_expanded, true);
     }
+
+    private void Shell_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape || !_expanded || e.Handled) return;
+        ToggleMenu(MenuToggle, e);
+        e.Handled = true;
+    }
+
+#if DEBUG
+    internal void ProbeRail(bool expanded) => SetExpanded(expanded, true);
+#endif
+
+    private void FinishResize() => SetExpanded(_expanded, false);
+
+    private void SetExpanded(bool expanded, bool animate)
+    {
+        _expanded = expanded;
+        var current = Rail.Width;
+        _resize?.Stop();
+        _resize = null;
+        var target = expanded ? FullWidth : CompactWidth;
+        if (!animate || !Motion.Enabled || Math.Abs(current - target) < 1)
+        {
+            Rail.Width = target;
+            return;
+        }
+        Rail.Width = current;
+        // Rebase on the interpolated width, including when Esc interrupts expansion.
+        var duration = (expanded ? 260 : 195) * Math.Abs(target - current) / (FullWidth - CompactWidth);
+        var width = new DoubleAnimation
+        {
+            From = current,
+            To = target,
+            EnableDependentAnimation = true,
+            Duration = TimeSpan.FromMilliseconds(duration),
+            EasingFunction = new CubicEase { EasingMode = expanded ? EasingMode.EaseOut : EasingMode.EaseIn },
+            FillBehavior = FillBehavior.HoldEnd
+        };
+        Storyboard.SetTarget(width, Rail);
+        Storyboard.SetTargetProperty(width, "Width");
+        var resize = new Storyboard { Children = { width } };
+        _resize = resize;
+        resize.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(resize, _resize)) return;
+            _resize = null;
+            resize.Stop();
+            Rail.Width = target;
+        };
+        resize.Begin();
+    }
+
+    private void PageSelected(object sender, RoutedEventArgs e)
+    {
+        var next = ReferenceEquals(sender, SettingsTab) ? 2 : ReferenceEquals(sender, HistoryTab) ? 1 : 0;
+        var type = next == 2 ? typeof(SettingsPage) : next == 1 ? typeof(HistoryPage) : typeof(MainPage);
+        if (RootFrame.CurrentSourcePageType == type) return;
+        var direction = Math.Sign(next - _section);
+        _section = next;
+        RootFrame.Navigate(type, null, new SuppressNavigationTransitionInfo());
+        var page = (Page)RootFrame.Content;
+        Motion.Track(page);
+        Motion.Enter(page, 16 * direction, direction == 0 ? 12 : 0, 190);
+    }
+
+    public void NavigateToSettings() => SettingsTab.IsChecked = true;
 }

@@ -13,35 +13,26 @@
     Background="Transparent">
     
     <Page.Resources>
-        <ResourceDictionary>
-
-            <Style x:Key="AccentButtonStyle" TargetType="Button">
-                <Setter Property="Background" Value="{ThemeResource AppAccentBrush}" />
-                <Setter Property="Foreground" Value="{ThemeResource AppAccentTextBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource AppAccentBrush}" />
-                <Setter Property="BorderThickness" Value="0" />
-            </Style>
-            <Style x:Key="LinkActionStyle" TargetType="Button">
-                <Setter Property="Height" Value="32" />
-                <Setter Property="MinHeight" Value="32" />
-                <Setter Property="MinWidth" Value="104" />
-                <Setter Property="Padding" Value="10,2" />
-                <Setter Property="VerticalAlignment" Value="Bottom" />
-                <Setter Property="VerticalContentAlignment" Value="Center" />
-                <Setter Property="HorizontalContentAlignment" Value="Center" />
-                <Setter Property="Background" Value="{ThemeResource AppCardStrongBrush}" />
-                <Setter Property="Foreground" Value="{ThemeResource AppTextBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource AppBorderBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="8" />
-            </Style>
-        </ResourceDictionary>
+        <Style x:Key="LinkActionStyle" TargetType="Button" BasedOn="{StaticResource SoftButton}">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="MinWidth" Value="108" />
+            <Setter Property="Padding" Value="10,2" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
+        <Style x:Key="FormatChoice" TargetType="ToggleButton">
+            <Setter Property="MinWidth" Value="54" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
     </Page.Resources>
-
-    <Grid Background="{ThemeResource AppSurfaceBrush}">
-
-        <!-- Use a Grid to allow ListView to take up remaining space and push the action buttons to the bottom -->
-        <Grid x:Name="MainLayout" MaxWidth="1520" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="18,16" RowSpacing="14" Loaded="Page_Loaded">
+    <Grid>
+        <Grid x:Name="MainLayout" MaxWidth="1320" Margin="24,20" RowSpacing="12" Loaded="Page_Loaded">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -49,44 +40,53 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-
-            <Grid Grid.Row="0" ColumnSpacing="16">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <StackPanel Grid.RowSpan="2" Spacing="2">
-                    <TextBlock Text="Baixar mídia" FontSize="28" FontWeight="Bold" Foreground="{ThemeResource AppTextBrush}" />
-                    <TextBlock Text="Cole um link, escolha o formato e comece o download." TextWrapping="Wrap" FontSize="14" Foreground="{ThemeResource AppSecondaryTextBrush}" />
+            <Grid>
+                <TextBlock Text="Downloads" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
+                <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="Colagem automática" Style="{StaticResource Detail}" VerticalAlignment="Center" />
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.IsAutoPasteEnabled, Mode=TwoWay}"
+                                  AutomationProperties.Name="Preencher com links copiados do YouTube"
+                                  ToolTipService.ToolTip="Preencher o campo ao copiar um link do YouTube" MinWidth="0" OffContent="" OnContent="" />
                 </StackPanel>
-                <TextBlock x:Name="QueueSummaryText" Grid.Row="1" Grid.Column="1"
-                           Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}"
-                           Foreground="{ThemeResource AppSecondaryTextBrush}" FontSize="12"
-                           TextWrapping="Wrap" TextAlignment="Right" MaxWidth="260"
-                           HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
-
-            <Border Grid.Row="1" Background="{ThemeResource AppCardBrush}"
-                    BorderBrush="{ThemeResource AppBorderBrush}"
-                    BorderThickness="1" 
-                    CornerRadius="10"
-                    Padding="12">
-                <Grid RowSpacing="10">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid.Transitions>
-                        <TransitionCollection>
-                            <AddDeleteThemeTransition />
-                        </TransitionCollection>
-                    </Grid.Transitions>
-                    <Grid Grid.Row="0" ColumnSpacing="8">
+            <Border Grid.Row="1" x:Name="Composer" Style="{StaticResource Surface}" Padding="16">
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="138" />
+                        </Grid.ColumnDefinitions>
+                        <Grid>
+                            <TextBox x:Name="UrlTextBox" AutomationProperties.Name="Link da mídia"
+                                     ToolTipService.ToolTip="Ctrl+L para focar, Enter para adicionar e Ctrl+Enter para baixar."
+                                     PlaceholderText="Cole um link de vídeo ou áudio"
+                                     Text="{x:Bind ViewModel.Url, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="UrlTextBox_KeyDown" IsEnabled="{x:Bind ViewModel.IsNotDownloading, Mode=OneWay}"
+                                     CornerRadius="10" Padding="40,11,10,11" MinHeight="46" FontSize="15" MinWidth="0"
+                                     Background="{ThemeResource AppInputBrush}" BorderBrush="{ThemeResource AppBorderBrush}"
+                                     Foreground="{ThemeResource AppTextBrush}" />
+                            <FontIcon Glyph="&#xE71B;" IsHitTestVisible="False" Margin="14,0,0,0" FontSize="16"
+                                      HorizontalAlignment="Left" VerticalAlignment="Center" Foreground="{ThemeResource AppSecondaryTextBrush}" />
+                        </Grid>
+                        <Button x:Name="PasteButton" Grid.Column="1" Click="Paste_Click" IsEnabled="{x:Bind ViewModel.IsNotDownloading, Mode=OneWay}"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ToolTipService.ToolTip="Colar link da área de transferência" AutomationProperties.Name="Colar link">
+                            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE77F;" FontSize="15" /><TextBlock Text="Colar" /></StackPanel>
+                        </Button>
+                        <Button x:Name="AddUrlButton" Grid.Column="2" Command="{x:Bind ViewModel.AddUrlCommand}" Style="{StaticResource PrimaryAction}"
+                                IsEnabled="{x:Bind ViewModel.CanAddUrl, Mode=OneWay}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                            <StackPanel Orientation="Horizontal" Spacing="9"><FontIcon Glyph="&#xE710;" FontSize="16" /><TextBlock Text="Adicionar" /></StackPanel>
+                        </Button>
+                    </Grid>
+                    <Grid Grid.Row="1" ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ComboBox x:Name="LinkPreset" Header="Preset para novos links"
+                        <ComboBox x:Name="LinkPreset" PlaceholderText="Formato padrão" ToolTipService.ToolTip="Formato para novos links"
                                   ItemsSource="{x:Bind ViewModel.AvailableDownloadPresets, Mode=OneWay}"
                                   SelectedItem="{x:Bind ViewModel.SelectedDownloadPreset, Mode=TwoWay}"
                                   DisplayMemberPath="Name" MinWidth="0" HorizontalAlignment="Stretch" CornerRadius="8"
@@ -121,46 +121,8 @@
                             </StackPanel>
                         </Button>
                     </Grid>
-                    <Grid Grid.Row="1" ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MinWidth="0" />
-                                <ColumnDefinition Width="84" />
-                                <ColumnDefinition Width="132" />
-                                <ColumnDefinition Width="40" />
-                            </Grid.ColumnDefinitions>
-                            
-                            <TextBox x:Name="UrlTextBox" AutomationProperties.Name="Link da mídia" ToolTipService.ToolTip="Ctrl+L: focar link. Enter: adicionar. Ctrl+Enter: baixar fila." PlaceholderText="Cole ou digite um link de vídeo ou áudio"
-                                     Text="{x:Bind ViewModel.Url, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" 
-                                     KeyDown="UrlTextBox_KeyDown"
-                                     IsEnabled="{x:Bind ViewModel.IsNotDownloading, Mode=OneWay}" 
-                                     CornerRadius="8" Padding="14,10" FontSize="14"
-                                     Background="{ThemeResource AppInputBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1"
-                                     Foreground="{ThemeResource AppTextBrush}"/>
-
-                            <Button x:Name="PasteButton" Grid.Column="1" Click="Paste_Click" IsEnabled="{x:Bind ViewModel.IsNotDownloading, Mode=OneWay}" MinHeight="40" CornerRadius="8" Padding="10" HorizontalAlignment="Stretch" ToolTipService.ToolTip="Colar link da área de transferência" AutomationProperties.Name="Colar link">
-                                <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE77F;" FontSize="14" /><TextBlock Text="Colar" /></StackPanel>
-                            </Button>
-                                <Button x:Name="AddUrlButton" Grid.Column="2" Command="{x:Bind ViewModel.AddUrlCommand}"
-                                    IsEnabled="{x:Bind ViewModel.CanAddUrl, Mode=OneWay}"
-                                    MinHeight="40" CornerRadius="8" Padding="12,10" FontWeight="SemiBold" HorizontalAlignment="Stretch"
-                                    Background="{ThemeResource AppAccentBrush}" Foreground="{ThemeResource AppAccentTextBrush}"
-                                    VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE710;" FontSize="15" />
-                                    <TextBlock Text="Adicionar" />
-                                </StackPanel>
-                            </Button>
-                            <Button Grid.Column="3" Command="{x:Bind ViewModel.ClearQueueCommand}"
-                                    Visibility="{x:Bind ViewModel.HasItemsVisibility, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.CanClearQueue, Mode=OneWay}" MinHeight="40" MinWidth="40" AutomationProperties.Name="Limpar fila" ToolTipService.ToolTip="Limpar fila" Padding="10" CornerRadius="8"
-                                    Background="{ThemeResource AppInputBrush}" Foreground="{ThemeResource AppTextBrush}"
-                                    BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1">
-                                <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                            </Button>
-                    </Grid>
                 </Grid>
             </Border>
-
             <StackPanel Grid.Row="2" Spacing="6">
                 <TextBlock Text="{x:Bind ViewModel.EngineStatusMessage, Mode=OneWay}"
                            Visibility="{x:Bind ViewModel.EngineStatusVisibility, Mode=OneWay}"
@@ -181,32 +143,47 @@
                     <Button Content="Cancelar" Command="{x:Bind ViewModel.CancelPlaylistPreviewCommand}"
                             MinHeight="30" Padding="10,2" AutomationProperties.Name="Cancelar leitura da playlist" />
                 </StackPanel>
-                <Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <ToggleSwitch IsOn="{x:Bind ViewModel.IsAutoPasteEnabled, Mode=TwoWay}"
-                                      AutomationProperties.Name="Preencher com links copiados do YouTube"
-                                      OffContent="Colagem automática" OnContent="Colagem automática" FontSize="12" />
-                        <TextBlock Text="·  YouTube" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource AppSecondaryTextBrush}" />
+                <Grid Height="38" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <TextBlock Text="Fila" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="QueueSummaryText" Grid.Column="1" Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}"
+                               Foreground="{ThemeResource AppSecondaryTextBrush}" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Grid.Column="2" Spacing="6" Visibility="{x:Bind ViewModel.HasItemsVisibility, Mode=OneWay}">
+                        <Button Content="Limpar concluídos" Click="ClearCompleted_Click" Style="{StaticResource QuietAction}"
+                                IsEnabled="{x:Bind ViewModel.IsNotDownloading, Mode=OneWay}" />
+                        <Button Command="{x:Bind ViewModel.ClearQueueCommand}" Width="36" Style="{StaticResource QuietAction}" Padding="0"
+                                IsEnabled="{x:Bind ViewModel.CanClearQueue, Mode=OneWay}" AutomationProperties.Name="Limpar fila" ToolTipService.ToolTip="Limpar fila">
+                            <FontIcon Glyph="&#xE74D;" FontSize="15" />
+                        </Button>
                     </StackPanel>
-                    <Button Content="Limpar concluídos" HorizontalAlignment="Right" Click="ClearCompleted_Click"
-                            IsEnabled="{x:Bind ViewModel.IsNotDownloading, Mode=OneWay}"
-                            Visibility="{x:Bind ViewModel.HasItemsVisibility, Mode=OneWay}" />
                 </Grid>
             </StackPanel>
-
-            <StackPanel Grid.Row="3" x:Name="EmptyQueueState" Visibility="{x:Bind ViewModel.IsQueueEmptyVisibility, Mode=OneWay}"
-                        HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-                <FontIcon Glyph="&#xE8B7;" FontSize="36" Foreground="{ThemeResource AppAccentBrush}"
-                          HorizontalAlignment="Center" />
-                <TextBlock Text="Sua fila está vazia" FontSize="18" FontWeight="SemiBold"
-                           Foreground="{ThemeResource AppTextBrush}" HorizontalAlignment="Center" />
-                <TextBlock Text="Adicione um link acima para ver as opções de formato e qualidade."
-                           FontSize="13" Foreground="{ThemeResource AppSecondaryTextBrush}"
-                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360" />
-            </StackPanel>
-
-            <!-- Only the queue scrolls; the destination and primary actions stay anchored below it. -->
-            <ListView Grid.Row="3"
+            <Border x:Name="EmptyQueueState" Grid.Row="3" Visibility="{x:Bind ViewModel.IsQueueEmptyVisibility, Mode=OneWay}"
+                    BorderThickness="1" BorderBrush="{ThemeResource AppBorderBrush}" CornerRadius="16" Background="{ThemeResource AppCardBrush}">
+                <Grid Margin="12,6" RowSpacing="5" MaxHeight="204" VerticalAlignment="Center">
+                    <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Viewbox Stretch="Uniform" MaxHeight="126" HorizontalAlignment="Center">
+                        <Canvas Width="212" Height="128">
+                            <Ellipse Width="158" Height="95" Canvas.Left="27" Canvas.Top="16" Fill="{ThemeResource AppAccentSoftBrush}" Opacity="0.55" />
+                            <Border Width="68" Height="78" Canvas.Left="43" Canvas.Top="23" Background="{ThemeResource AppBlueSoftBrush}" BorderBrush="{ThemeResource AppBlueBrush}" BorderThickness="1" CornerRadius="12" RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform><RotateTransform Angle="-16" /></Border.RenderTransform>
+                                <FontIcon Glyph="&#xE8D6;" FontSize="26" Foreground="{ThemeResource AppBlueBrush}" Margin="0,0,9,12" />
+                            </Border>
+                            <Border Width="87" Height="67" Canvas.Left="86" Canvas.Top="17" Background="{ThemeResource AppAccentSoftBrush}" BorderBrush="{ThemeResource AppAccentBrush}" BorderThickness="1.5" CornerRadius="12" RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform><RotateTransform Angle="10" /></Border.RenderTransform>
+                                <Path Data="M0,0 L20,12 L0,24 Z" Fill="{ThemeResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Path Data="M40,77 L79,77 C86,77 83,89 94,89 L118,89 C129,89 126,77 133,77 L172,77 L167,103 Q166,112 155,112 L57,112 Q46,112 45,103 Z" StrokeLineJoin="Round" Fill="{ThemeResource AppCardStrongBrush}" Stroke="{ThemeResource AppSecondaryTextBrush}" StrokeThickness="1.4" />
+                            <Path Data="M16,42 H28 M22,36 V48 M185,64 H197 M191,58 V70" Stroke="{ThemeResource AppAccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            <Ellipse Width="5" Height="5" Canvas.Left="63" Canvas.Top="5" Fill="{ThemeResource AppBlueBrush}" />
+                            <Ellipse Width="6" Height="6" Canvas.Left="185" Canvas.Top="27" Fill="{ThemeResource AppAccentBrush}" />
+                        </Canvas>
+                    </Viewbox>
+                    <TextBlock Grid.Row="1" Text="Sua fila está vazia" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource AppTextBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Text="Adicione um link para escolher formato e qualidade." Style="{StaticResource Detail}" TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="360" />
+                </Grid>
+            </Border>
+            <ListView x:Name="QueueList" Grid.Row="3"
                       ItemsSource="{x:Bind ViewModel.DownloadQueue, Mode=OneWay}"
                       CanReorderItems="{x:Bind ViewModel.IsNotDownloading, Mode=OneWay}"
                       CanDragItems="{x:Bind ViewModel.IsNotDownloading, Mode=OneWay}"
@@ -215,31 +192,29 @@
                       Visibility="{x:Bind ViewModel.HasItemsVisibility, Mode=OneWay}"
                       ScrollViewer.VerticalScrollBarVisibility="Auto"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListView.Transitions>
-                    <TransitionCollection>
-                        <AddDeleteThemeTransition />
-                        <RepositionThemeTransition />
-                    </TransitionCollection>
-                </ListView.Transitions>
+                <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                         <Setter Property="Padding" Value="0" />
-                        <Setter Property="Margin" Value="0,0,0,6" />
+                        <Setter Property="Margin" Value="0,0,0,10" />
                     </Style>
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="viewModels:DownloadItemViewModel">
-                        <Border Background="{ThemeResource AppCardBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14">
+                        <Border Loaded="QueueRow_Loaded" Style="{StaticResource Surface}" Padding="16">
                             <Grid ColumnSpacing="12" RowSpacing="10">
                                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="88" /><ColumnDefinition Width="*" MinWidth="0" /><ColumnDefinition Width="132" /></Grid.ColumnDefinitions>
-                                <Border Grid.RowSpan="2" CornerRadius="6" Height="56" Background="{ThemeResource AppInputBrush}" VerticalAlignment="Top">
-                                    <Image Source="{x:Bind ThumbnailImage, Mode=OneWay}" Stretch="UniformToFill" Visibility="{x:Bind HasMetadataVisibility, Mode=OneWay}" />
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="114" /><ColumnDefinition Width="*" MinWidth="0" /><ColumnDefinition Width="132" /></Grid.ColumnDefinitions>
+                                <Border Grid.RowSpan="2" CornerRadius="10" Height="66" Background="{ThemeResource AppInputBrush}" VerticalAlignment="Top">
+                                    <Grid>
+                                        <FontIcon Glyph="&#xE714;" Foreground="{ThemeResource AppSecondaryTextBrush}" Visibility="{x:Bind HasMetadataVisibility, Mode=OneWay}" />
+                                        <Image Source="{x:Bind ThumbnailImage, Mode=OneWay}" Stretch="UniformToFill" Visibility="{x:Bind HasMetadataVisibility, Mode=OneWay}" />
+                                    </Grid>
                                 </Border>
-                                <ProgressRing IsActive="{x:Bind IsFetching, Mode=OneWay}" Width="28" Height="28" VerticalAlignment="Top" Margin="0,14,0,0" Visibility="{x:Bind IsFetchingVisibility, Mode=OneWay}" />
+                                <ProgressRing IsActive="{x:Bind IsFetching, Mode=OneWay}" Width="28" Height="28" VerticalAlignment="Top" Margin="0,19,0,0" Visibility="{x:Bind IsFetchingVisibility, Mode=OneWay}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                                    <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}" FontWeight="SemiBold" FontSize="14" Foreground="{ThemeResource AppTextBrush}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                                    <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}" FontWeight="SemiBold" FontSize="16" Foreground="{ThemeResource AppTextBrush}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
                                     <TextBlock Text="{x:Bind MediaInfo, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasMetadataVisibility, Mode=OneWay}" />
                                     <TextBlock Text="{x:Bind Url}" ToolTipService.ToolTip="{x:Bind Url}" Visibility="{x:Bind HasMetadataVisibility, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource AppSecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
@@ -256,36 +231,18 @@
                                     <Button Grid.Column="2" Command="{x:Bind RemoveCommand}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" ToolTipService.ToolTip="Remover da fila" AutomationProperties.Name="Remover da fila" Width="40" Height="40" Padding="0" Background="Transparent" Foreground="{ThemeResource AppSecondaryTextBrush}" CornerRadius="8" BorderThickness="0"><FontIcon Glyph="&#xE711;" FontSize="13" /></Button>
                                 </Grid>
                                 <Grid x:Name="FormatOptionsGrid" Grid.Row="2" Grid.ColumnSpan="3" ColumnSpacing="8" RowSpacing="8" Visibility="{x:Bind HasMetadataVisibility, Mode=OneWay}">
-                                    <VisualStateManager.VisualStateGroups>
-                                        <VisualStateGroup x:Name="FormatLayoutStates">
-                                            <VisualState x:Name="WideFormatLayout">
-                                                <VisualState.StateTriggers>
-                                                    <AdaptiveTrigger MinWindowWidth="1000" />
-                                                </VisualState.StateTriggers>
-                                                <VisualState.Setters>
-                                                    <Setter Target="FormatOptionsBorder.(Grid.ColumnSpan)" Value="1" />
-                                                    <Setter Target="AudioFormatOptions.(Grid.ColumnSpan)" Value="1" />
-                                                    <Setter Target="VideoFormatOptions.(Grid.Row)" Value="0" />
-                                                    <Setter Target="AudioFormatOptions.(Grid.Row)" Value="0" />
-                                                    <Setter Target="VideoFormatOptions.(Grid.Column)" Value="1" />
-                                                    <Setter Target="AudioFormatOptions.(Grid.Column)" Value="1" />
-                                                </VisualState.Setters>
-                                            </VisualState>
-                                        </VisualStateGroup>
-                                    </VisualStateManager.VisualStateGroups>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" MinWidth="0" /></Grid.ColumnDefinitions>
-                                    <Border x:Name="FormatOptionsBorder" Grid.ColumnSpan="2" Background="{ThemeResource AppInputBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="2">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <ToggleButton Content="MP4" IsChecked="{x:Bind IsMp4Selected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato MP4" CornerRadius="10" MinHeight="40" Padding="8,4" MinWidth="0" FontSize="12" FontWeight="Bold" Background="Transparent" Foreground="{ThemeResource AppTextBrush}" />
-                                            <ToggleButton Content="MOV" IsChecked="{x:Bind IsMovSelected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato MOV" CornerRadius="10" MinHeight="40" Padding="8,4" MinWidth="0" FontSize="12" FontWeight="Bold" Background="Transparent" Foreground="{ThemeResource AppTextBrush}" />
-                                            <ToggleButton Content="MP3" IsChecked="{x:Bind IsMp3Selected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato MP3" CornerRadius="10" MinHeight="40" Padding="8,4" MinWidth="0" FontSize="12" FontWeight="Bold" Background="Transparent" Foreground="{ThemeResource AppTextBrush}" />
-                                            <ToggleButton Content="WAV" IsChecked="{x:Bind IsWavSelected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato WAV" CornerRadius="10" MinHeight="40" Padding="8,4" MinWidth="0" FontSize="12" FontWeight="Bold" Background="Transparent" Foreground="{ThemeResource AppTextBrush}" />
-                                            <ToggleButton Content="FLAC" IsChecked="{x:Bind IsFlacSelected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato FLAC" CornerRadius="10" MinHeight="40" Padding="8,4" MinWidth="0" FontSize="12" FontWeight="Bold" Background="Transparent" Foreground="{ThemeResource AppTextBrush}" />
+                                    <Border x:Name="FormatOptionsBorder" Background="{ThemeResource AppInputBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="11" Padding="3">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <ToggleButton Content="MP4" IsChecked="{x:Bind IsMp4Selected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato MP4" Style="{StaticResource FormatChoice}" />
+                                            <ToggleButton Content="MOV" IsChecked="{x:Bind IsMovSelected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato MOV" Style="{StaticResource FormatChoice}" />
+                                            <ToggleButton Content="MP3" IsChecked="{x:Bind IsMp3Selected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato MP3" Style="{StaticResource FormatChoice}" />
+                                            <ToggleButton Content="WAV" IsChecked="{x:Bind IsWavSelected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato WAV" Style="{StaticResource FormatChoice}" />
+                                            <ToggleButton Content="FLAC" IsChecked="{x:Bind IsFlacSelected, Mode=TwoWay}" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" AutomationProperties.Name="Formato FLAC" Style="{StaticResource FormatChoice}" />
                                         </StackPanel>
                                     </Border>
-                                    <ComboBox x:Name="AudioFormatOptions" Grid.Row="1" Grid.ColumnSpan="2" Visibility="{x:Bind IsMp3OptionsVisibility, Mode=OneWay}" ItemsSource="{x:Bind AvailableAudioBitrates, Mode=OneWay}" SelectedItem="{x:Bind SelectedAudioBitrate, Mode=TwoWay}" DisplayMemberPath="Name" AutomationProperties.Name="Qualidade do MP3" MinWidth="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="12" Padding="10,4" Background="{ThemeResource AppInputBrush}" Foreground="{ThemeResource AppTextBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" />
-                                    <ComboBox x:Name="VideoFormatOptions" Grid.Row="1" Grid.ColumnSpan="2" Visibility="{x:Bind IsVideoOptionsVisibility, Mode=OneWay}" ItemsSource="{x:Bind AvailableFormats, Mode=OneWay}" SelectedItem="{x:Bind SelectedFormat, Mode=TwoWay}" DisplayMemberPath="DisplayName" AutomationProperties.Name="Qualidade do vídeo" MinWidth="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="12" Padding="10,4" Background="{ThemeResource AppInputBrush}" Foreground="{ThemeResource AppTextBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" />
+                                    <ComboBox x:Name="AudioFormatOptions" Grid.Column="1" Visibility="{x:Bind IsMp3OptionsVisibility, Mode=OneWay}" ItemsSource="{x:Bind AvailableAudioBitrates, Mode=OneWay}" SelectedItem="{x:Bind SelectedAudioBitrate, Mode=TwoWay}" DisplayMemberPath="Name" AutomationProperties.Name="Qualidade do MP3" MinWidth="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="10" MinHeight="40" Padding="12,5" Background="{ThemeResource AppInputBrush}" Foreground="{ThemeResource AppTextBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" />
+                                    <ComboBox x:Name="VideoFormatOptions" Grid.Column="1" Visibility="{x:Bind IsVideoOptionsVisibility, Mode=OneWay}" ItemsSource="{x:Bind AvailableFormats, Mode=OneWay}" SelectedItem="{x:Bind SelectedFormat, Mode=TwoWay}" DisplayMemberPath="DisplayName" AutomationProperties.Name="Qualidade do vídeo" MinWidth="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="10" MinHeight="40" Padding="12,5" Background="{ThemeResource AppInputBrush}" Foreground="{ThemeResource AppTextBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" IsEnabled="{x:Bind CanEditQueue, Mode=OneWay}" />
                                 </Grid>
                                 <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Spacing="8">
                                     <TextBlock Text="{x:Bind PresetNotice, Mode=OneWay}"
@@ -300,7 +257,7 @@
 
                                     <Grid ColumnSpacing="12" Visibility="{x:Bind IsDownloadingVisibility, Mode=OneWay}">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
-                                        <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" VerticalAlignment="Center" />
+                                        <ProgressBar Foreground="{ThemeResource AppAccentBrush}" AutomationProperties.Name="Progresso do download" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{x:Bind ProgressText, Mode=OneWay}" FontSize="11" FontWeight="Bold" Foreground="{ThemeResource AppTextBrush}" VerticalAlignment="Center" TextAlignment="Right" />
                                     </Grid>
                                 </StackPanel>
@@ -310,50 +267,41 @@
                 </ListView.ItemTemplate>
             </ListView>
 
-            <!-- Download All Card -->
-            <Border Grid.Row="4" Background="{ThemeResource AppCardBrush}"
-                    BorderBrush="{ThemeResource AppBorderBrush}"
-                    BorderThickness="1" 
-                    CornerRadius="8"
-                    Padding="8">
-                
-                    <Border Background="{ThemeResource AppInputBrush}" CornerRadius="6" Padding="10,8" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="*" MinWidth="0" />
-                                <ColumnDefinition Width="94" />
-                                <ColumnDefinition Width="152" />
-                            </Grid.ColumnDefinitions>
-                            <FontIcon Glyph="&#xE8B7;" Foreground="{ThemeResource AppAccentBrush}" FontSize="16" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                <TextBlock Text="Pasta de downloads" FontSize="10" Foreground="{ThemeResource AppSecondaryTextBrush}" />
-                                <TextBlock Text="{x:Bind ViewModel.DownloadFolder, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ViewModel.DownloadFolder, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AppTextBrush}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <Button Grid.Column="2" HorizontalAlignment="Stretch" MinHeight="40" Content="Mudar" Command="{x:Bind ViewModel.ChangeFolderCommand}"
-                                    Visibility="{x:Bind ViewModel.IsNotDownloadingVisibility, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanChangeFolder, Mode=OneWay}"
-                                    Background="{ThemeResource AppCardBrush}" Foreground="{ThemeResource AppTextBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,5" />
-                            <Button Grid.Column="2" HorizontalAlignment="Stretch" MinHeight="40" CornerRadius="8"
-                                    Content="{x:Bind ViewModel.PauseText, Mode=OneWay}" Command="{x:Bind ViewModel.TogglePauseCommand}"
-                                    Visibility="{x:Bind ViewModel.IsDownloadingVisibility, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.CanCancelDownloads, Mode=OneWay}"
-                                    ToolTipService.ToolTip="{x:Bind ViewModel.TransferSummary, Mode=OneWay}" />
-                            <Button Grid.Column="3" HorizontalAlignment="Stretch" MinHeight="40" Command="{x:Bind ViewModel.DownloadAllCommand}"
-                                    IsEnabled="{x:Bind ViewModel.CanStartDownloads, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsNotDownloadingVisibility, Mode=OneWay}"
-                                    Background="{ThemeResource AppAccentBrush}" Foreground="{ThemeResource AppAccentTextBrush}"
-                                    CornerRadius="8" Padding="12,7" FontWeight="SemiBold">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE896;" FontSize="14" />
-                                    <TextBlock Text="{x:Bind ViewModel.DownloadButtonText, Mode=OneWay}" />
-                                </StackPanel>
-                            </Button>
-                            <Button Grid.Column="3" HorizontalAlignment="Stretch" MinHeight="40" Content="Parar downloads" Command="{x:Bind ViewModel.CancelAllCommand}"
-                                    Visibility="{x:Bind ViewModel.IsDownloadingVisibility, Mode=OneWay}"
-                                    Background="Transparent" Foreground="#EF4444" BorderThickness="0" CornerRadius="6" Padding="8,5" />
-                        </Grid>
-                    </Border>
+            <Border Grid.Row="4" x:Name="DestinationBar" Style="{StaticResource Surface}" Padding="16,12">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="*" MinWidth="0" />
+                        <ColumnDefinition Width="94" />
+                        <ColumnDefinition Width="152" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource GlyphTile}"><FontIcon Glyph="&#xE8B7;" Foreground="{ThemeResource AppAccentBrush}" FontSize="17" /></Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Text="Pasta de destino" FontSize="12" Foreground="{ThemeResource AppSecondaryTextBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.DownloadFolder, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ViewModel.DownloadFolder, Mode=OneWay}" FontSize="13" Foreground="{ThemeResource AppTextBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button Grid.Column="2" HorizontalAlignment="Stretch" MinHeight="40" Content="Mudar" Command="{x:Bind ViewModel.ChangeFolderCommand}"
+                            Visibility="{x:Bind ViewModel.IsNotDownloadingVisibility, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanChangeFolder, Mode=OneWay}"
+                            Background="{ThemeResource AppCardStrongBrush}" Foreground="{ThemeResource AppTextBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,5" />
+                    <Button Grid.Column="2" HorizontalAlignment="Stretch" MinHeight="40" CornerRadius="8"
+                            Content="{x:Bind ViewModel.PauseText, Mode=OneWay}" Command="{x:Bind ViewModel.TogglePauseCommand}"
+                            Visibility="{x:Bind ViewModel.IsDownloadingVisibility, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.CanCancelDownloads, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.TransferSummary, Mode=OneWay}" />
+                    <Button Grid.Column="3" HorizontalAlignment="Stretch" MinHeight="40" Command="{x:Bind ViewModel.DownloadAllCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanStartDownloads, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsNotDownloadingVisibility, Mode=OneWay}"
+                            Background="{ThemeResource AppAccentBrush}" Foreground="{ThemeResource AppAccentTextBrush}"
+                            CornerRadius="8" Padding="12,7" FontWeight="SemiBold">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE896;" FontSize="14" />
+                            <TextBlock Text="{x:Bind ViewModel.DownloadButtonText, Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="3" HorizontalAlignment="Stretch" MinHeight="40" Content="Parar downloads" Command="{x:Bind ViewModel.CancelAllCommand}"
+                            Visibility="{x:Bind ViewModel.IsDownloadingVisibility, Mode=OneWay}"
+                            Background="Transparent" Foreground="{ThemeResource AppErrorBrush}" BorderThickness="0" CornerRadius="6" Padding="8,5" />
+                </Grid>
             </Border>
-            
         </Grid>
     </Grid>
 </Page>

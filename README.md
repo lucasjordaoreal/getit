@@ -2,7 +2,11 @@
 
 GetIt é um aplicativo Windows para download de mídia, com foco em confiabilidade, boa experiência de uso e estrutura de manutenção profissional. O produto combina interface WinUI 3, downloads via yt-dlp e gestão de fila, histórico e configurações em uma solução que foi preparada para evolução contínua e distribuição.
 
-## GetIt 0.1.4
+## GetIt 0.1.5
+
+Em **Downloads**, cole o link e escolha o formato na linha abaixo. O menu lateral se recolhe em janelas estreitas e pode ser fechado com **Esc**. O **Histórico** reúne busca, filtros e reprodução. Em **Configurações**, você encontra as preferências, ferramentas, atualizações e licenças.
+
+A interface acompanha a opção **Efeitos de animação** do Windows. No Windows 11, ela fica em **Configurações → Acessibilidade → Efeitos visuais**.
 
 O campo de link e o botão **Colar** ficam disponíveis enquanto o GetIt verifica as ferramentas em segundo plano. Se faltar algum componente, use **Configurar automaticamente** no aviso da página.
 

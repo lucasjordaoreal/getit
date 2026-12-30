@@ -1,19 +1,19 @@
-# GetIt v0.1.4
+# GetIt v0.1.5
 
-### Correções na abertura e na fila
+### Nova interface
 
-- **Opções** agora fica junto de **Vários links** e **Playlist**. Os três botões têm a mesma altura e o seletor de formato se ajusta à largura da janela.
-- Você já pode colar ou digitar um link enquanto o GetIt verifica as ferramentas em segundo plano. A colagem automática também começa assim que a página abre, se estiver ativada.
-- A abertura usa uma única verificação das ferramentas. Se faltar alguma, um aviso na página permite iniciar a configuração sem interromper a edição do link.
-- Cada vídeo mantém sua barra de progresso. Removemos a barra duplicada acima da lista e mantivemos os cartões na mesma posição ao iniciar o download.
-- **Pausar** e **Retomar** ficam ao lado de **Parar downloads**, no lugar de **Mudar** durante a transferência. A estimativa de tempo da fila agora mostra segundos inteiros.
+- **Downloads** começa pelo campo de link. Escolha o formato logo abaixo e acompanhe o progresso no cartão de cada mídia.
+- O menu lateral se adapta à largura da janela. Você pode recolhê-lo com **Esc**, inclusive durante a abertura.
+- O **Histórico** mantém a pesquisa e os filtros junto da lista. O reprodutor exibe o título da mídia e o botão indica o estado sem texto rolante.
+- **Configurações** organiza preferências, cookies, atualizações e ferramentas em cartões. Em janelas menores, os grupos passam para uma coluna.
+- Os temas claro e escuro usam as mesmas posições e hierarquia. Para reduzir o movimento, desative **Efeitos de animação** nas configurações de acessibilidade do Windows.
 
 ### Como usar
 
-- **Versão portátil** — baixe `GetIt-v0.1.4-win-x64.zip`, extraia a pasta inteira em um local gravável e abra `GetIt.exe`. Mantenha as bibliotecas e subpastas junto do executável.
-- **Instalação ou atualização** — execute `GetIt-Setup-v0.1.4.exe`. A fila salva, o histórico e as preferências continuam no perfil do Windows.
+- **Versão portátil** — baixe `GetIt-v0.1.5-win-x64.zip`, extraia a pasta inteira em um local gravável e abra `GetIt.exe`. Mantenha as bibliotecas e subpastas junto do executável.
+- **Instalação ou atualização** — execute `GetIt-Setup-v0.1.5.exe`. A fila salva, o histórico e as preferências continuam no perfil do Windows.
 - O pacote inclui yt-dlp 2026.12.12. Para configurar FFmpeg, FFprobe e Deno, use **Configurar automaticamente** no aviso ou selecione instalações existentes em **Configurações**. O download dessas ferramentas exige internet.
-- Os executáveis não têm assinatura digital do editor. Os hashes para conferência estão no arquivo `GetIt-v0.1.4-SHA256SUMS.txt`.
+- Os executáveis não têm assinatura digital do editor. Os hashes para conferência estão no arquivo `GetIt-v0.1.5-SHA256SUMS.txt`.
 
 ### Qualidade e áudio
 

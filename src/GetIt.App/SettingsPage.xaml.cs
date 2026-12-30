@@ -21,9 +21,19 @@ public sealed partial class SettingsPage : Page
     private bool _ffmpegBusy;
     private bool _denoBusy;
 
+    private bool _wide;
+
     public SettingsPage()
     {
         this.InitializeComponent();
+        SizeChanged += (_, args) =>
+        {
+            var wide = args.NewSize.Width >= 810;
+            if (wide == _wide) return;
+            _wide = wide;
+            VisualStateManager.GoToState(this, wide ? "WideSettingsLayout" : "CompactSettingsLayout", false);
+            if (args.PreviousSize.Width > 0) Motion.Enter(Tools, 0, 12, 200);
+        };
         this.Loaded += SettingsPage_Loaded;
         Unloaded += (_, _) =>
         {
@@ -37,6 +47,25 @@ public sealed partial class SettingsPage : Page
     {
         _isLoadingSettings = true;
         ThemeToggle.IsOn = MainPage.CurrentTheme == ElementTheme.Light;
+        Motion.Track(CookiesCard);
+        Motion.Track(UpdatesCard);
+        Motion.Track(RuntimeCard);
+        Motion.Track(AboutCard);
+        Motion.Enter(AppearanceCard);
+        Motion.Enter(MediaCard, delay: 18);
+        Motion.Enter(CookiesCard, delay: 36);
+        Motion.Enter(RuntimeCard, delay: 54);
+#if DEBUG
+        if (LayoutRegressionProbe.IsEnabled)
+        {
+            ThemeToggle.IsOn = ActualTheme == ElementTheme.Light;
+            UpdateFfmpegFolderText("");
+            UpdateDenoFolderText("");
+            UpdateYouTubeCookies("");
+            AppVersionText.Text = $"GetIt {AppInfo.CurrentVersion.ToString(3)}";
+            return;
+        }
+#endif
         var settings = SettingsService.LoadSettings();
         ShowPersistenceNotice(SettingsService.LastLoadWarning, InfoBarSeverity.Warning);
         AppAutoUpdateToggle.IsOn = settings.IsAppAutoUpdateEnabled;
@@ -508,7 +537,7 @@ public sealed partial class SettingsPage : Page
 
             AppUpdateStatusInfoBar.Severity = InfoBarSeverity.Success;
             AppUpdateStatusInfoBar.Message = $"Nova versão {version} encontrada. Confirme na janela para iniciar a instalação.";
-            var dialog = new ContentDialog
+            var dialog = new MotionDialog
             {
                 Title = "Atualização disponível",
                 Content = $"A versão {version} do GetIt está disponível. Deseja baixá-la e instalar agora?",

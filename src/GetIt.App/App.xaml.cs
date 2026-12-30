@@ -96,7 +96,7 @@ public partial class App : Application
             _ = UpdateService.SelectInstaller(release);
             var version = GitHubReleaseUpdateClient.ParseStableVersionTag(release.TagName);
 
-            var dialog = new ContentDialog
+            var dialog = new MotionDialog
             {
                 Title = "Atualização disponível",
                 Content = $"A versão {version} do GetIt está disponível. Deseja baixá-la e instalar agora?",
@@ -117,7 +117,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             AppLogger.LogException(ex, "Automatic app update check failed");
-            var dialog = new ContentDialog
+            var dialog = new MotionDialog
             {
                 Title = "Não foi possível atualizar o GetIt",
                 Content = $"A atualização não foi instalada. {ex.Message}",
