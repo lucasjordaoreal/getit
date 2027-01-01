@@ -57,9 +57,7 @@
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="44" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <Border x:Name="Active" Grid.ColumnSpan="2" Background="{ThemeResource AppAccentSoftBrush}" Opacity="0" CornerRadius="11">
-                                    <Border Width="3" Height="20" HorizontalAlignment="Left" Background="{ThemeResource AppAccentBrush}" CornerRadius="2" />
-                                </Border>
+                                <Border x:Name="Active" Grid.ColumnSpan="2" Background="{ThemeResource AppAccentSoftBrush}" Opacity="0" CornerRadius="11" />
                                 <Border x:Name="Hover" Grid.ColumnSpan="2" Background="{ThemeResource AppHighlightBrush}" Opacity="0" CornerRadius="11" />
                                 <FontIcon x:Name="Symbol" Glyph="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="18" Foreground="{ThemeResource AppTextBrush}" />
                                 <TextBlock x:Name="Label" Grid.Column="1" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"
@@ -90,6 +88,8 @@
                 </StackPanel>
                 <RadioButton x:Name="SettingsTab" Grid.Row="2" Content="Configurações" Tag="&#xE713;" ToolTipService.ToolTip="Configurações"
                              GroupName="Pages" Style="{StaticResource Destination}" Checked="PageSelected" />
+                <Border x:Name="NavIndicator" Grid.RowSpan="3" Width="3" Height="20" IsHitTestVisible="False"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="2" Background="{ThemeResource AppAccentBrush}" />
             </Grid>
             <Border Grid.Column="1" Margin="0,0,10,10" CornerRadius="20" BorderThickness="1"
                     Background="{ThemeResource AppSurfaceBrush}" BorderBrush="{ThemeResource AppBorderBrush}">

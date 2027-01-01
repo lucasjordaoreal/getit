@@ -68,6 +68,10 @@ public partial class MainPageViewModel : ObservableObject
     public DownloadOptions Options { get; private set; } = new();
     private bool _applying;
     private int _completedAtStart;
+    private int _completedNow;
+    private bool _interrupted;
+    private bool _pendingProgress;
+    public string? NotificationFile { get; private set; }
     private long _started;
     private DownloadItemViewModel? _lastEdited;
     public event Action<string>? Finished;
@@ -126,6 +130,7 @@ public partial class MainPageViewModel : ObservableObject
         if (IsPaused) service.Transfers.Resume();
         else service.Transfers.Pause();
         IsPaused = service.Transfers.Paused;
+        _queueService.SetPaused(IsPaused);
     }
 
     public double TotalProgress => DownloadQueue.Count == 0 ? 0 :
@@ -158,6 +163,7 @@ public partial class MainPageViewModel : ObservableObject
     private void FinishTransfers()
     {
         if (_downloadService is DownloadService service) service.Transfers.Resume();
+        _queueService.SetPaused(false);
         IsPaused = false;
         var notify = !IsCancelling && !_isShuttingDown && Options.Notify;
         IsDownloadingAll = false;
@@ -166,14 +172,19 @@ public partial class MainPageViewModel : ObservableObject
         _queueOperationFinished = null;
         if (notify)
         {
-            var completed = DownloadQueue.Count(i => i.IsDownloadComplete) - _completedAtStart;
+            var completed = _completedNow;
+            if (completed == 0 && !DownloadQueue.Any(i => i.IsError)) return;
             Finished?.Invoke($"{completed} concluído(s) nesta execução. {DownloadQueue.Count(i => i.IsError)} erro(s) na fila.");
         }
     }
 
     private void StartTransfers()
     {
+        foreach (var entry in DownloadQueue) entry.SkipRun = false;
         _started = Environment.TickCount64;
+        _completedNow = 0;
+        _interrupted = false;
+        NotificationFile = null;
         _completedAtStart = DownloadQueue.Count(i => i.IsDownloadComplete);
         if (Options.Remember && _lastEdited is { } item && DownloadQueue.Contains(item))
         {
@@ -209,6 +220,7 @@ public partial class MainPageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsNotDownloading))]
     [NotifyPropertyChangedFor(nameof(IsLoadingPlaylistVisibility))]
     [NotifyCanExecuteChangedFor(nameof(AddUrlCommand))]
+    [NotifyPropertyChangedFor(nameof(CanAcceptLinks))]
     public partial bool IsLoadingPlaylist { get; set; }
 
     [ObservableProperty]
@@ -233,6 +245,9 @@ public partial class MainPageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanCancelDownloads))]
     [NotifyPropertyChangedFor(nameof(QueueSummary))]
     [NotifyCanExecuteChangedFor(nameof(CancelAllCommand))]
+    [NotifyPropertyChangedFor(nameof(CanAcceptLinks))]
+    [NotifyPropertyChangedFor(nameof(CanAddUrl))]
+    [NotifyCanExecuteChangedFor(nameof(AddUrlCommand))]
     public partial bool IsCancelling { get; set; }
 
     [ObservableProperty]
@@ -243,10 +258,11 @@ public partial class MainPageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(EngineStatusVisibility))]
     public partial string EngineStatusMessage { get; set; } = string.Empty;
 
-    public bool CanAddUrl => !_isShuttingDown && !IsDownloadingAll && !IsLoadingPlaylist && !string.IsNullOrWhiteSpace(Url);
+    public bool CanAcceptLinks => !_isShuttingDown && !IsCancelling && !IsLoadingPlaylist;
+    public bool CanAddUrl => CanAcceptLinks && !string.IsNullOrWhiteSpace(Url);
     public bool CanStartDownloads => !_isShuttingDown && !IsDownloadingAll &&
-        DownloadQueue.Any(item => item.HasMetadata && !item.IsDownloadComplete && !item.IsDownloading) &&
-        !DownloadQueue.Any(item => item.IsFetching || item.IsDownloading);
+        DownloadQueue.Any(item => item.HasMetadata && !item.IsDownloadComplete && !item.IsDownloading && !item.IsHeld) &&
+        !DownloadQueue.Any(item => item.IsDownloading);
     public bool CanClearQueue => !_isShuttingDown && !IsDownloadingAll && DownloadQueue.Count > 0;
     public bool CanChangeFolder => !_isShuttingDown && !IsDownloadingAll;
     public bool CanCancelDownloads => IsDownloadingAll && !IsCancelling;
@@ -270,6 +286,8 @@ public partial class MainPageViewModel : ObservableObject
             var completed = DownloadQueue.Count(item => item.IsDownloadComplete);
             if (IsPaused) return $"{completed} de {count} concluídos · fila pausada";
             if (IsDownloadingAll) return $"{completed} de {count} concluídos · download em andamento";
+            var held = DownloadQueue.Count(i => i.IsHeld);
+            if (held > 0) return $"{completed} de {count} concluídos · {held} em pausa";
             var fetching = DownloadQueue.Count(item => item.IsFetching);
             if (fetching > 0) return $"{count} na fila · {fetching} em análise";
             if (completed == count) return count == 1 ? "Download concluído" : $"{count} downloads concluídos";
@@ -368,14 +386,14 @@ public partial class MainPageViewModel : ObservableObject
 
     private async Task ReadClipboardIfAppropriateAsync()
     {
-        if (_isReadingClipboard || !_isClipboardSubscribed || IsDownloadingAll || !string.IsNullOrWhiteSpace(Url)) return;
+        if (_isReadingClipboard || !_isClipboardSubscribed || !CanAcceptLinks || !string.IsNullOrWhiteSpace(Url)) return;
         _isReadingClipboard = true;
         try
         {
             var content = Clipboard.GetContent();
             if (!content.Contains(StandardDataFormats.Text)) return;
             var copiedText = await content.GetTextAsync();
-            if (!_isClipboardSubscribed || IsDownloadingAll || !string.IsNullOrWhiteSpace(Url) ||
+            if (!_isClipboardSubscribed || !CanAcceptLinks || !string.IsNullOrWhiteSpace(Url) ||
                 !MediaUrlPolicy.TryNormalizeHttpUrl(copiedText, out var normalized) ||
                 normalized == _lastClipboardText || !MediaUrlPolicy.IsYouTubeVideoUrl(normalized)) return;
             _lastClipboardText = normalized;
@@ -430,7 +448,7 @@ public partial class MainPageViewModel : ObservableObject
 
     public async Task AddPlaylistFromUrlAsync()
     {
-        if (_isShuttingDown || IsDownloadingAll || IsLoadingPlaylist)
+        if (!CanAcceptLinks)
             return;
         if (!MediaUrlPolicy.TryNormalizeHttpUrl(Url, out var link))
         {
@@ -446,7 +464,7 @@ public partial class MainPageViewModel : ObservableObject
 
     private void AddSingleQueueItem(string link)
     {
-        if (_isShuttingDown || IsDownloadingAll)
+        if (_isShuttingDown || IsCancelling)
             return;
         if (!HasRoom(1)) return;
         Url = string.Empty;
@@ -533,6 +551,7 @@ public partial class MainPageViewModel : ObservableObject
 
             if (!HasRoom(resolved.Urls.Count)) return true;
             var addedItems = resolved.Urls.Select(CreateQueueItem).ToList();
+            foreach (var added in addedItems) added.Playlist = preview.Title ?? "Playlist";
             Url = string.Empty;
             InputError = resolved.DuplicateCount > 0 || resolved.UnavailableCount > 0
                 ? $"{resolved.DuplicateCount} duplicados e {resolved.UnavailableCount} indisponíveis foram ignorados."
@@ -600,7 +619,7 @@ public partial class MainPageViewModel : ObservableObject
 
     public int AddBatchUrls(string? input)
     {
-        if (_isShuttingDown || IsDownloadingAll)
+        if (!CanAcceptLinks)
             return 0;
 
         var preview = PreviewBatchUrls(input);
@@ -637,7 +656,8 @@ public partial class MainPageViewModel : ObservableObject
     {
         var item = new DownloadItemViewModel(link, _downloadService);
         item.ApplyDefaults(Options);
-        item.OnRemoveRequested = i => DownloadQueue.Remove(i);
+        item.Compact = Compact;
+        item.OnRemoveRequested = item => RemoveItems([item]);
         item.OnRetryDownloadRequested = RetryDownloadAsync;
         DownloadQueue.Add(item);
         return item;
@@ -645,35 +665,147 @@ public partial class MainPageViewModel : ObservableObject
 
     private async Task RetryDownloadAsync(DownloadItemViewModel item, bool saveAsNewCopy)
     {
-        if (_isShuttingDown || IsDownloadingAll)
-            return;
+        await RunItemAsync(item, saveAsNewCopy);
+    }
 
+    private readonly Stack<(DownloadItemViewModel Item, int Index)[]> _undo = new();
+    [ObservableProperty]
+    public partial bool Compact { get; set; }
+    partial void OnCompactChanged(bool value)
+    {
+        foreach (var item in DownloadQueue) item.Compact = value;
+    }
+    public bool CanUndo => _undo.Count > 0;
+    public string SizeSummary
+    {
+        get
+        {
+            var pending = DownloadQueue.Where(item => !item.IsDownloadComplete).ToArray();
+            var total = pending.Sum(item => item.EstimatedBytes);
+            if (total <= 0) return "";
+            var label = total >= 1e9 ? $"{total / 1e9:N2} GB" : $"{total / 1e6:N1} MB";
+            return (pending.Any(i => i.EstimatedBytes == 0) ? "≥ " : "≈ ") + label;
+        }
+    }
+
+    public void RemoveItems(IEnumerable<DownloadItemViewModel> items)
+    {
+        var removed = items.Where(i => i.CanEditQueue && DownloadQueue.Contains(i))
+            .Select(i => (Item: i, Index: DownloadQueue.IndexOf(i))).OrderBy(i => i.Index).ToArray();
+        if (removed.Length == 0) return;
+        if (IsDownloadingAll && removed.Any(i => !i.Item.IsDownloadComplete)) _interrupted = true;
+        if (_undo.Sum(group => group.Length) + removed.Length > 500 || _undo.Count >= 20) _undo.Clear();
+        _undo.Push(removed);
+        foreach (var entry in removed.Reverse())
+        {
+            entry.Item.CancelCurrentOperation();
+            DownloadQueue.Remove(entry.Item);
+        }
+        OnPropertyChanged(nameof(CanUndo));
+    }
+
+    public void Undo()
+    {
+        if (!CanAcceptLinks || !_undo.TryPeek(out var batch) || !HasRoom(batch.Length)) return;
+        _undo.Pop();
+        foreach (var (item, index) in batch)
+        {
+            if (DownloadQueue.Any(i => MediaUrlPolicy.QueueKey(i.Url) == MediaUrlPolicy.QueueKey(item.Url))) continue;
+            item.Compact = Compact;
+            DownloadQueue.Insert(Math.Min(DownloadQueue.Count, index), item);
+            if (!item.HasMetadata) _ = ReloadAsync(item);
+        }
+        OnPropertyChanged(nameof(CanUndo));
+        async Task ReloadAsync(DownloadItemViewModel item)
+        {
+            while (item.IsFetching && !_isShuttingDown) await Task.Delay(50);
+            if (!_isShuttingDown && DownloadQueue.Contains(item)) await item.FetchMetadataAsync();
+        }
+    }
+
+    public async Task RunItemAsync(DownloadItemViewModel item, bool copy = false)
+    {
+        if (!DownloadQueue.Contains(item) || IsCancelling || _isShuttingDown || item.IsDownloadComplete || item.IsDownloading) return;
+        if (item.IsHeld) item.Hold(false);
+        item.SkipRun = false;
+        if (!item.HasMetadata && !item.IsFetching) await item.FetchMetadataAsync();
+        if (item.IsDownloading || !item.HasMetadata || !DownloadQueue.Contains(item) || _isShuttingDown) return;
+        if (IsDownloadingAll)
+        {
+            DownloadQueue.Move(DownloadQueue.IndexOf(item), 0);
+            _queueService.Request(item, copy);
+            item.StatusMessage = "Prioridade na próxima vaga.";
+            return;
+        }
+        await RunAsync([item], copy ? item : null);
+    }
+
+    public async Task RetryErrorsAsync()
+    {
+        if (IsDownloadingAll || _isShuttingDown) return;
+        var errors = DownloadQueue.Where(i => i.IsError && !i.HasFileConflict).ToList();
+        if (errors.Count == 0) { InputError = "Sem falhas para repetir. Resolva conflitos de arquivo no cartão."; return; }
+        await Task.WhenAll(errors.Where(i => i.CanRetryAnalysis).Select(i => i.FetchMetadataAsync()));
+        errors.RemoveAll(i => !i.HasMetadata || !DownloadQueue.Contains(i));
+        if (errors.Count > 0 && !IsDownloadingAll && !_isShuttingDown) await RunAsync(errors);
+    }
+
+    public bool CompletedCleanly { get; private set; }
+    public event Action<bool>? RunEnded;
+
+    private async Task RunAsync(IReadOnlyCollection<DownloadItemViewModel>? only = null, DownloadItemViewModel? copy = null)
+    {
+        if (IsDownloadingAll || _isShuttingDown) return;
         StartTransfers();
+        CompletedCleanly = false;
         try
         {
-            await _queueService.RetryItemAsync(DownloadQueue, item, DownloadFolder, saveAsNewCopy);
+            var estimate = (only ?? DownloadQueue).Where(i => !i.IsDownloadComplete && !i.IsHeld).Sum(i => i.EstimatedBytes);
+            var folder = DownloadFolder;
+            await Task.Run(() => MediaTools.CheckSpace(folder, estimate));
+            if (_isShuttingDown || IsCancelling) return;
+            await _queueService.DownloadAllAsync(DownloadQueue, folder, Options.Parallelism, only, copy);
+            CompletedCleanly = !IsCancelling && !_interrupted && _completedNow > 0 && DownloadQueue.Count > 0 && DownloadQueue.All(i => i.IsDownloadComplete);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogException(ex, "Queue operation failed");
+            InputError = ex is IOException ? ex.Message : "Não foi possível concluir a fila. Confira a pasta de destino.";
         }
         finally
         {
             FinishTransfers();
+            if (!_isShuttingDown) RunEnded?.Invoke(CompletedCleanly);
         }
     }
 
     private async Task FetchMetadataAndRefreshEngineAsync(DownloadItemViewModel item)
     {
         await item.FetchMetadataAsync();
+        await CheckHistoryAsync([item]);
         await RefreshEngineHealthAsync();
     }
 
     private async Task FetchBatchMetadataAndRefreshEngineAsync(IReadOnlyCollection<DownloadItemViewModel> items)
     {
         await Task.WhenAll(items.Select(item => item.FetchMetadataAsync()));
+        await CheckHistoryAsync(items);
         await RefreshEngineHealthAsync();
+    }
+
+    private async Task CheckHistoryAsync(IEnumerable<DownloadItemViewModel> items)
+    {
+        if (!Options.CheckHistory || _downloadService is not DownloadService) return;
+        var history = await HistoryService.LoadHistoryAsync();
+        var keys = await Task.Run(() => history.Where(i => i.IsFileAvailable).Select(i => MediaUrlPolicy.QueueKey(i.Url)).ToHashSet());
+        foreach (var item in items)
+            if (keys.Contains(MediaUrlPolicy.QueueKey(item.Url))) item.PresetNotice = "Já baixado. Confira o Histórico antes de repetir.";
     }
 
     private void DownloadQueue_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        foreach (var removed in _observedItems.Where(item => !DownloadQueue.Contains(item)).ToList())
+        var current = DownloadQueue.ToHashSet();
+        foreach (var removed in _observedItems.Where(item => !current.Contains(item)).ToList())
         {
             removed.PropertyChanged -= Item_PropertyChanged;
             _observedItems.Remove(removed);
@@ -689,19 +821,29 @@ public partial class MainPageViewModel : ObservableObject
 
     private void Item_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (IsDownloadingAll && e.PropertyName == nameof(DownloadItemViewModel.SkipRun)
+            && sender is DownloadItemViewModel { SkipRun: true }) _interrupted = true;
+        if (IsDownloadingAll && e.PropertyName == nameof(DownloadItemViewModel.IsDownloadComplete)
+            && sender is DownloadItemViewModel { IsDownloadComplete: true } finished)
+        {
+            _completedNow++;
+            NotificationFile = finished.DownloadedFilePath;
+        }
         if (IsDownloadingAll && e.PropertyName is nameof(DownloadItemViewModel.Progress) or nameof(DownloadItemViewModel.Speed)
-            or nameof(DownloadItemViewModel.IsDownloading) or nameof(DownloadItemViewModel.IsDownloadComplete)) NotifyProgress();
+            or nameof(DownloadItemViewModel.IsDownloading) or nameof(DownloadItemViewModel.IsDownloadComplete))
+        {
+            if (!_pendingProgress)
+                _pendingProgress = _dispatcherQueue.TryEnqueue(() => { _pendingProgress = false; NotifyProgress(); });
+        }
         if (e.PropertyName is nameof(DownloadItemViewModel.IsFetching) or nameof(DownloadItemViewModel.HasMetadata)
             or nameof(DownloadItemViewModel.IsDownloadComplete) or nameof(DownloadItemViewModel.IsDownloading)
-            or nameof(DownloadItemViewModel.IsError)) NotifyQueueStateChanged();
+            or nameof(DownloadItemViewModel.IsError) or nameof(DownloadItemViewModel.IsHeld)) NotifyQueueStateChanged();
+        if (e.PropertyName == nameof(DownloadItemViewModel.MediaInfo)) OnPropertyChanged(nameof(SizeSummary));
 
         if (e.PropertyName == nameof(DownloadItemViewModel.IsDownloadComplete))
             SaveQueueImmediately();
-        else if (e.PropertyName is nameof(DownloadItemViewModel.IsMp4Selected)
-            or nameof(DownloadItemViewModel.IsMovSelected)
-            or nameof(DownloadItemViewModel.IsMp3Selected)
-            or nameof(DownloadItemViewModel.IsWavSelected)
-            or nameof(DownloadItemViewModel.IsFlacSelected)
+        else if (e.PropertyName is nameof(DownloadItemViewModel.OutputFormat)
+            or nameof(DownloadItemViewModel.CustomName)
             or nameof(DownloadItemViewModel.SelectedFormat)
             or nameof(DownloadItemViewModel.SelectedAudioBitrate))
         {
@@ -718,6 +860,8 @@ public partial class MainPageViewModel : ObservableObject
 
     private void NotifyQueueStateChanged()
     {
+        if (IsDownloadingAll) _queueService.Refresh();
+        OnPropertyChanged(nameof(SizeSummary));
         OnPropertyChanged(nameof(HasItemsVisibility));
         OnPropertyChanged(nameof(DownloadButtonText));
         OnPropertyChanged(nameof(IsQueueEmptyVisibility));
@@ -731,7 +875,7 @@ public partial class MainPageViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanClearQueue))]
     private void ClearQueue()
     {
-        if (CanClearQueue) { _lastEdited = null; _queueService.ClearQueue(DownloadQueue); }
+        if (CanClearQueue) { _lastEdited = null; RemoveItems(DownloadQueue); }
     }
 
     [RelayCommand(CanExecute = nameof(CanChangeFolder))]
@@ -761,12 +905,7 @@ public partial class MainPageViewModel : ObservableObject
     private async Task DownloadAllAsync()
     {
         if (!CanStartDownloads) return;
-        StartTransfers();
-        try { await _queueService.DownloadAllAsync(DownloadQueue, DownloadFolder); }
-        finally
-        {
-            FinishTransfers();
-        }
+        await RunAsync();
     }
 
     [RelayCommand(CanExecute = nameof(CanCancelDownloads))]
@@ -894,7 +1033,10 @@ public partial class MainPageViewModel : ObservableObject
         _queueRestoreInitialized = false;
         _queuePersistenceReady = false;
         if (enabled)
+        {
+            if (DownloadQueue.Count != 0) { _queuePersistenceReady = true; ScheduleQueueSave(); }
             return;
+        }
 
         _queueSaveDebounce?.Cancel();
         _queueSaveDebounce?.Dispose();

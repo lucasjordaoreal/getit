@@ -29,8 +29,14 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <Grid>
             <TextBlock Text="Histórico" Style="{StaticResource PageTitle}" />
-            <Button x:Name="ClearHistoryButton" Content="Limpar histórico" Click="ClearHistory_Click"
+            <StackPanel x:Name="HistoryActions" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <ToggleButton x:Name="FavoritesOnly" Click="ViewChanged" Content="★" Width="38" ToolTipService.ToolTip="Somente favoritos" AutomationProperties.Name="Somente favoritos" />
+                <ToggleButton x:Name="Tiles" Click="ViewChanged" Width="38" ToolTipService.ToolTip="Alternar grade e lista" AutomationProperties.Name="Alternar grade e lista"><FontIcon Glyph="&#xE80A;" FontSize="15" /></ToggleButton>
+                <ToggleButton x:Name="SelectMany" Click="ViewChanged" Content="Selecionar" />
+                <Button x:Name="RemoveSelection" Visibility="Collapsed" Content="Remover" Click="RemoveSelected" Foreground="{ThemeResource AppErrorBrush}" />
+                <Button x:Name="ClearHistoryButton" Content="Limpar histórico" Click="ClearHistory_Click"
                     Foreground="{ThemeResource AppErrorBrush}" HorizontalAlignment="Right" Visibility="Collapsed" />
+            </StackPanel>
         </Grid>
         <Grid x:Name="HistoryLayout" Grid.Row="1" ColumnSpacing="16" RowSpacing="12">
             <Grid.RowDefinitions>
@@ -76,6 +82,8 @@
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="services:HistoryItem">
+                            <StackPanel>
+                            <TextBlock Text="{x:Bind Day}" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" Visibility="{x:Bind local:HistoryPage.HeaderVisibility(StartsDay)}" />
                             <Border Style="{StaticResource Surface}" Loaded="HistoryRow_Loaded" Padding="14" Margin="0,0,0,10">
                                 <Grid ColumnSpacing="12" RowSpacing="12">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="94" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -87,13 +95,17 @@
                                     <StackPanel Grid.Column="1" Spacing="3">
                                         <TextBlock Text="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}" FontWeight="SemiBold"
                                                    Foreground="{ThemeResource AppTextBrush}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
-                                        <TextBlock Text="{x:Bind Url}" ToolTipService.ToolTip="{x:Bind Url}" FontSize="12"
+                                        <TextBlock Text="{x:Bind Details}" ToolTipService.ToolTip="{x:Bind Url}" FontSize="12"
                                                    Foreground="{ThemeResource AppSecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{x:Bind DownloadedAtDisplay}" Style="{StaticResource Detail}" FontSize="12" />
+                                        <TextBlock Text="{x:Bind FileStatus}" Visibility="{x:Bind local:HistoryPage.HeaderVisibility(IsFileMissing)}" Foreground="{ThemeResource AppErrorBrush}" FontSize="12" />
                                     </StackPanel>
                                     <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="8">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="38" /><ColumnDefinition Width="134" /></Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind FileStatus}" Style="{StaticResource Detail}" FontSize="12" VerticalAlignment="Center" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Button Content="{x:Bind Star}" Click="StarClick" Width="36" Height="38" Padding="0" FontSize="19" ToolTipService.ToolTip="Favoritar" AutomationProperties.Name="Favoritar" />
+                                            <Button Content="•••" Click="MoreHistory" Width="36" Height="38" Padding="0" AutomationProperties.Name="Ações do histórico" ToolTipService.ToolTip="Baixar novamente, abrir origem ou localizar" />
+                                        </StackPanel>
                                         <Button Grid.Column="1" Click="OpenFolder_Click" Tag="{x:Bind LocalFilePath}"
                                                 IsEnabled="{x:Bind IsFileAvailable}" Width="38" Height="38" Padding="0"
                                                 ToolTipService.ToolTip="Mostrar na pasta" AutomationProperties.Name="Mostrar na pasta">
@@ -105,9 +117,32 @@
                                     </Grid>
                                 </Grid>
                             </Border>
+                            </StackPanel>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
+                <GridView x:Name="HistoryGrid" Grid.Row="2" Margin="0,12,0,0" Visibility="Collapsed" SelectionMode="None">
+                    <GridView.ItemTemplate>
+                        <DataTemplate x:DataType="services:HistoryItem">
+                            <Border Style="{StaticResource Surface}" Loaded="HistoryRow_Loaded" Padding="9" Margin="0,0,6,6" Width="196">
+                                <StackPanel Spacing="6">
+                                    <Grid CornerRadius="8" Height="94" Background="{ThemeResource AppBlueSoftBrush}">
+                                        <FontIcon Glyph="&#xE768;" Foreground="{ThemeResource AppBlueBrush}" />
+                                        <Image Source="{x:Bind local:HistoryPage.PreviewImage(Thumbnail)}" Stretch="UniformToFill" />
+                                        <Button Content="{x:Bind Star}" Click="StarClick" Width="34" Height="34" FontSize="18" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top" AutomationProperties.Name="Favoritar" />
+                                    </Grid>
+                                    <TextBlock Text="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Summary}" ToolTipService.ToolTip="{x:Bind Details}" Style="{StaticResource Detail}" FontSize="11" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="36" /></Grid.ColumnDefinitions>
+                                        <Button Click="PlayVideo_Click" Tag="{x:Bind LocalFilePath}" IsEnabled="{x:Bind IsFileAvailable}" Content="{x:Bind PlayButtonText, Mode=OneWay}" Style="{StaticResource PrimaryAction}" Padding="4" HorizontalAlignment="Stretch" ToolTipService.ToolTip="{x:Bind FileStatus}" />
+                                        <Button Grid.Column="1" Content="•••" Click="MoreHistory" Width="36" Padding="0" AutomationProperties.Name="Ações do histórico" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
                 <Border x:Name="HistoryEmptyState" Grid.Row="2" Style="{StaticResource Surface}">
                     <StackPanel VerticalAlignment="Center" Spacing="6">
                         <FontIcon Glyph="&#xE81C;" FontSize="28" Foreground="{ThemeResource AppAccentBrush}" Margin="0,0,0,6" />

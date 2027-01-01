@@ -52,6 +52,7 @@ public sealed partial class MainPage : Page
         var focusLink = new KeyboardAccelerator { Key = VirtualKey.L, Modifiers = VirtualKeyModifiers.Control };
         focusLink.Invoked += (_, args) =>
         {
+            if (ViewModel.Compact) ToggleCompact();
             UrlTextBox.Focus(FocusState.Keyboard);
             UrlTextBox.SelectAll();
             args.Handled = true;
@@ -65,13 +66,13 @@ public sealed partial class MainPage : Page
             args.Handled = true;
         };
         KeyboardAccelerators.Add(startQueue);
+        SetupWorkspace();
     }
 
     private void ClearCompleted_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.IsNotDownloading) return;
-        foreach (var item in ViewModel.DownloadQueue.Where(i => i.IsDownloadComplete).ToArray())
-            ViewModel.DownloadQueue.Remove(item);
+        ViewModel.RemoveItems(ViewModel.DownloadQueue.Where(i => i.IsDownloadComplete));
     }
 
     private async void Options_Click(object sender, RoutedEventArgs e)
@@ -133,6 +134,12 @@ public sealed partial class MainPage : Page
         };
         body.Children.Add(limit);
         Section("Preferências");
+        var pattern = new TextBox { Header = "Nome dos arquivos", Text = old.NamePattern, MaxLength = 150 };
+        body.Children.Add(pattern);
+        body.Children.Add(new TextBlock { Text = "{titulo}   {canal}   {data}   {id}   {formato}", FontSize = 12 });
+        var organize = Toggle("Separar vídeos, músicas e playlists em pastas", old.Organize);
+        var hardware = Toggle("Usar GPU quando compatível, com fallback para CPU", old.Hardware);
+        var history = Toggle("Avisar se o link já estiver no histórico", old.CheckHistory);
         var cover = Toggle("Incluir capa no MP3", old.EmbedCover);
         var remember = Toggle("Lembrar último formato e qualidade usados", old.Remember);
         var notify = Toggle("Notificar ao terminar a fila", old.Notify);
@@ -160,6 +167,10 @@ public sealed partial class MainPage : Page
         if (result == ContentDialogResult.None || !ViewModel.IsNotDownloading) return;
         ViewModel.SetOptions(new DownloadOptions
         {
+            NamePattern = pattern.Text,
+            Organize = organize.IsChecked == true,
+            Hardware = hardware.IsChecked == true,
+            CheckHistory = history.IsChecked == true,
             Format = formats[format.SelectedIndex],
             Height = DownloadOptions.Heights[height.SelectedIndex],
             Bitrate = rates[bitrate.SelectedIndex],
@@ -192,7 +203,7 @@ public sealed partial class MainPage : Page
 
     private async void AddMultipleLinks_Click(object sender, RoutedEventArgs e)
     {
-        if (!ViewModel.IsNotDownloading) return;
+        if (!ViewModel.CanAcceptLinks) return;
 
         var linkInput = new TextBox
         {
@@ -657,14 +668,14 @@ public sealed partial class MainPage : Page
 
     private async void Paste_Click(object sender, RoutedEventArgs e)
     {
-        if (!ViewModel.IsNotDownloading) return;
+        if (!ViewModel.CanAcceptLinks) return;
         try
         {
             var content = Clipboard.GetContent();
             if (content.Contains(StandardDataFormats.Text))
             {
                 var copiedText = await content.GetTextAsync();
-                if (!ViewModel.IsNotDownloading) return;
+                if (!ViewModel.CanAcceptLinks) return;
                 ViewModel.Url = copiedText.Trim();
                 UrlTextBox.Focus(FocusState.Programmatic);
             }
@@ -681,10 +692,12 @@ public sealed partial class MainPage : Page
     {
         var settings = _startupSettings ?? SettingsService.LoadSettings();
         _startupSettings = null;
-        string resolvedTheme = settings.Theme ?? SettingsService.GetWindowsTheme();
-        CurrentTheme = resolvedTheme == "Light" ? ElementTheme.Light : ElementTheme.Dark;
+        CurrentTheme = settings.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default };
+        Appearance.Apply(settings.Accent);
         ApplyTheme(CurrentTheme);
         ViewModel.ActivateClipboardMonitoring();
+        App.MarkReady();
+        Motion.Track(Composer);
         Motion.Track(QueueList);
         Motion.Track(EmptyQueueState);
         Motion.Track(ConfigureDependenciesButton);
@@ -700,6 +713,7 @@ public sealed partial class MainPage : Page
 #endif
         if (_mainWindowReadyNotified || !IsLoaded) return;
         _mainWindowReadyNotified = true;
+        NewVersion.Visibility = settings.SeenVersion == AppInfo.CurrentVersion.ToString(3) ? Visibility.Collapsed : Visibility.Visible;
         App.OnMainWindowReady(settings);
     }
 
@@ -780,6 +794,6 @@ public sealed partial class MainPage : Page
             rootElement.RequestedTheme = theme;
         }
 
-        RequestedTheme = theme;
+        RequestedTheme = ElementTheme.Default;
     }
 }

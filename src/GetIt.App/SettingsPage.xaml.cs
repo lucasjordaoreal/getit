@@ -46,7 +46,11 @@ public sealed partial class SettingsPage : Page
     private async void SettingsPage_Loaded(object sender, RoutedEventArgs e)
     {
         _isLoadingSettings = true;
-        ThemeToggle.IsOn = MainPage.CurrentTheme == ElementTheme.Light;
+        ThemeToggle.IsOn = ActualTheme == ElementTheme.Light;
+        ThemeToggle.IsEnabled = MainPage.CurrentTheme != ElementTheme.Default;
+        FollowWindows.IsChecked = !ThemeToggle.IsEnabled;
+        AccentPicker.ItemsSource = Appearance.Choices;
+        AccentPicker.SelectedIndex = 0;
         Motion.Track(CookiesCard);
         Motion.Track(UpdatesCard);
         Motion.Track(RuntimeCard);
@@ -68,6 +72,7 @@ public sealed partial class SettingsPage : Page
 #endif
         var settings = SettingsService.LoadSettings();
         ShowPersistenceNotice(SettingsService.LastLoadWarning, InfoBarSeverity.Warning);
+        AccentPicker.SelectedIndex = Math.Max(0, Array.IndexOf(Appearance.Choices, settings.Accent));
         AppAutoUpdateToggle.IsOn = settings.IsAppAutoUpdateEnabled;
         YtDlpAutoUpdateToggle.IsOn = settings.IsYtDlpAutoUpdateEnabled;
         RestoreQueueToggle.IsOn = settings.RestoreQueueOnStartup;
@@ -104,9 +109,25 @@ public sealed partial class SettingsPage : Page
             SaveSettings(settings => settings.RestoreQueueOnStartup = toggle.IsOn);
     }
 
+    private void SystemThemeChanged(object sender, RoutedEventArgs e)
+    {
+        ThemeToggle.IsEnabled = FollowWindows.IsChecked != true;
+        if (ThemeToggle.IsEnabled) { ThemeToggle_Toggled(ThemeToggle, e); return; }
+        if (!SaveSettings(settings => settings.Theme = null)) return;
+        MainPage.CurrentTheme = ElementTheme.Default;
+        if (XamlRoot.Content is FrameworkElement root) root.RequestedTheme = ElementTheme.Default;
+        ThemeToggle.IsOn = ActualTheme == ElementTheme.Light;
+    }
+
+    private void AccentChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isLoadingSettings && AccentPicker.SelectedItem is string name && SaveSettings(settings => settings.Accent = name))
+            Appearance.Apply(name);
+    }
+
     private void ThemeToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (!_isLoadingSettings && sender is ToggleSwitch ts)
+        if (!_isLoadingSettings && ThemeToggle.IsEnabled && sender is ToggleSwitch ts)
         {
             var newTheme = ts.IsOn ? ElementTheme.Light : ElementTheme.Dark;
             MainPage.CurrentTheme = newTheme;
@@ -185,9 +206,12 @@ public sealed partial class SettingsPage : Page
     private void PersistenceStatusInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) =>
         SettingsService.AcknowledgeLoadWarning();
 
-    private async void RunDiagnostics_Click(object sender, RoutedEventArgs e)
+    private async void RunDiagnostics_Click(object sender, RoutedEventArgs e) => await DiagnoseAsync((Button)sender, false);
+
+    private async void ExportDiagnostics(object sender, RoutedEventArgs e) => await DiagnoseAsync((Button)sender, true);
+
+    private async Task DiagnoseAsync(Button button, bool export)
     {
-        var button = (Button)sender;
         button.IsEnabled = false;
         DiagnosticsResult.Severity = InfoBarSeverity.Informational;
         DiagnosticsResult.Message = "Verificando o yt-dlp, FFmpeg, FFprobe, Deno e a sessão do YouTube…";
@@ -207,11 +231,41 @@ public sealed partial class SettingsPage : Page
             messages.Add(ff.Count == 0 ? "FFmpeg e FFprobe disponíveis" : string.Join("\n", ff.Select(i => i.Reason)));
             messages.Add(deno.Count == 0 ? "Deno disponível" : string.Join("\n", deno.Select(i => i.Reason)));
             var ok = ff.Count == 0 && deno.Count == 0 && messages[0] != "yt-dlp indisponível";
+            var cookieStatus = "sem arquivo";
             if (string.IsNullOrWhiteSpace(settings.YouTubeCookiesPath)) messages.Add("YouTube sem cookies configurados");
             else
             {
-                try { YouTubeSession.Validate(settings.YouTubeCookiesPath); messages.Add("Arquivo de cookies legível. Login não verificado."); }
-                catch (InvalidDataException ex) { messages.Add(ex.Message); ok = false; }
+                try { await Task.Run(() => YouTubeSession.Validate(settings.YouTubeCookiesPath), token); cookieStatus = "legível"; messages.Add("Arquivo de cookies legível. Login não verificado."); }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    cookieStatus = "indisponível ou inválido";
+                    messages.Add("Selecione novamente um cookies.txt válido no formato Netscape ou remova o arquivo para testar sem sessão.");
+                    ok = false;
+                }
+            }
+            using var current = Process.GetCurrentProcess();
+            var memory = current.WorkingSet64 / 1048576;
+            messages.Add($"Interface pronta em {App.ReadyMilliseconds} ms · Memória em uso {memory} MiB");
+            if (export)
+            {
+                var picker = new FileSavePicker { SuggestedFileName = "GetIt-diagnostico" };
+                picker.FileTypeChoices.Add("Texto", new[] { ".txt" });
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
+                var file = await picker.PickSaveFileAsync();
+                if (file != null)
+                {
+                    // Only fixed messages and numeric values. Never include paths, URLs, logs or engine output.
+                    var report = string.Join(Environment.NewLine, new[] {
+                        $"GetIt {AppInfo.CurrentVersion.ToString(3)}", $"Windows {Environment.OSVersion.Version}",
+                        $"Interface pronta em {App.ReadyMilliseconds} ms", $"Memória {memory} MiB",
+                        messages[0] == "yt-dlp indisponível" ? "yt-dlp indisponível" : "yt-dlp disponível",
+                        ff.Count == 0 ? "FFmpeg e FFprobe disponíveis" : "Problema em FFmpeg ou FFprobe",
+                        deno.Count == 0 ? "Deno disponível" : "Problema no Deno",
+                        $"Cookies do YouTube · {cookieStatus}"
+                    });
+                    await Windows.Storage.FileIO.WriteTextAsync(file, report);
+                    messages.Add("Relatório salvo.");
+                }
             }
             DiagnosticsResult.Severity = ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning;
             DiagnosticsResult.Message = string.Join(Environment.NewLine, messages);

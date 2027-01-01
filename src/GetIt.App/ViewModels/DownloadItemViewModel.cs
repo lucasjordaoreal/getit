@@ -83,13 +83,14 @@ public partial class DownloadItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SaveAnotherCopyVisibility))]
     [NotifyCanExecuteChangedFor(nameof(RetryDownloadCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveAnotherCopyCommand))]
+    [NotifyPropertyChangedFor(nameof(FormatVisibility))]
     public partial VideoMetadata? Metadata { get; set; }
 
     [ObservableProperty]
     public partial BitmapImage? ThumbnailImage { get; set; }
 
     public bool HasMetadata => Metadata != null;
-    public string DisplayTitle => string.IsNullOrWhiteSpace(Metadata?.Title) ? Url : Metadata.Title;
+    public string DisplayTitle => CustomName.Length > 0 ? CustomName : string.IsNullOrWhiteSpace(Metadata?.Title) ? Url : Metadata.Title;
     public Microsoft.UI.Xaml.Visibility HasMetadataVisibility => HasMetadata ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
     [ObservableProperty]
@@ -103,10 +104,10 @@ public partial class DownloadItemViewModel : ObservableObject
 
     public void ApplyDefaults(DownloadOptions options)
     {
-        _defaults = options;
+        _defaults = options.Copy();
         ApplyPreset(options.Format switch
         {
-            "MP3" or "WAV" => DownloadPreset.AudioMp3,
+            "MP3" or "WAV" or "M4A" or "AAC" or "OPUS" => DownloadPreset.AudioMp3,
             "FLAC" => DownloadPreset.AudioFlac,
             _ => DownloadPreset.VideoMp4
         });
@@ -124,28 +125,49 @@ public partial class DownloadItemViewModel : ObservableObject
         SelectedFormat = AvailableFormats.FirstOrDefault(f => f.Height == height) ?? AvailableFormats.FirstOrDefault();
     }
 
+    public double EstimatedBytes
+    {
+        get
+        {
+            if (Metadata is not { } media) return 0;
+            double? size = null;
+            if (MediaTools.Video(OutputFormat) && SelectedFormat is { } video)
+            {
+                size = video.Estimate(media.Duration);
+                if (!video.HasAudio) size += media.Formats.LastOrDefault(f => f.HasAudio && !f.HasVideo)?.Estimate(media.Duration) ?? 0;
+            }
+            else if (MediaTools.Audio(OutputFormat))
+            {
+                var kbps = OutputFormat switch
+                {
+                    "WAV" => 1411,
+                    "FLAC" => 917,
+                    "MP3" when int.TryParse(SelectedAudioBitrate?.Value, out var rate) => rate,
+                    _ => 192
+                };
+                size = media.Duration * kbps * 125;
+            }
+            return size is > 0 && double.IsFinite(size.Value) ? size.Value : 0;
+        }
+    }
+
     public string MediaInfo
     {
         get
         {
             if (Metadata is not { } media) return "";
-            var details = new System.Collections.Generic.List<string>();
-            if (!string.IsNullOrWhiteSpace(media.DurationString)) details.Add(media.DurationString);
-            double? size = null;
-            if ((IsMp4Selected || IsMovSelected) && SelectedFormat is { } video)
+            var details = new List<string>();
+            if (ClipStart > 0 || ClipEnd.HasValue)
+                details.Add($"{MediaTools.Clock(ClipStart)} – {(ClipEnd is double end ? MediaTools.Clock(end) : "fim")}");
+            else if (!string.IsNullOrWhiteSpace(media.DurationString)) details.Add(media.DurationString);
+            if (MediaTools.Video(OutputFormat) && SelectedFormat is { } video)
             {
                 details.Add(video.DisplayName);
                 if (!string.IsNullOrWhiteSpace(video.VideoCodec)) details.Add(video.VideoCodec.Split('.')[0].ToUpperInvariant());
-                size = video.Estimate(media.Duration);
-                if (!video.HasAudio)
-                    size += media.Formats.LastOrDefault(f => f.HasAudio && !f.HasVideo)?.Estimate(media.Duration);
             }
-            else if (IsMp3Selected && int.TryParse(SelectedAudioBitrate?.Value, out var kbps))
-                size = media.Duration * kbps * 125;
-            else if (IsWavSelected) size = media.Duration * 44100 * 4;
-            else if (IsFlacSelected) size = media.Duration * 44100 * 4 * 0.65;
-            if (size is > 0)
-                details.Add($"{(IsMovSelected ? "Fonte " : "")}≈ {size / 1000000:N1} MB");
+            if (EstimatedBytes > 0) details.Add($"≈ {EstimatedBytes / 1e6:N1} MB");
+            if (OutputFormat == "JPG") details.Add("Capa • melhor disponível");
+            if (OutputFormat == "SRT") details.Add("Legenda • " + (string.IsNullOrEmpty(_defaults.Subtitles) ? "Português" : _defaults.Subtitles));
             return string.Join("  ·  ", details);
         }
     }
@@ -158,13 +180,13 @@ public partial class DownloadItemViewModel : ObservableObject
         switch (defaults.Format)
         {
             case DownloadPresetFormat.Mp4:
-                IsMp4Selected = true;
+                OutputFormat = "MP4";
                 break;
             case DownloadPresetFormat.Mp3:
-                IsMp3Selected = true;
+                OutputFormat = "MP3";
                 break;
             case DownloadPresetFormat.Flac:
-                IsFlacSelected = true;
+                OutputFormat = "FLAC";
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(preset));
@@ -177,10 +199,12 @@ public partial class DownloadItemViewModel : ObservableObject
     public PersistedQueueItem CaptureQueuePreferences() => new()
     {
         Url = Url,
-        Format = IsMovSelected ? "MOV" :
-            IsMp3Selected ? "MP3" :
-            IsWavSelected ? "WAV" :
-            IsFlacSelected ? "FLAC" : "MP4",
+        Format = OutputFormat,
+        TransferId = TransferId,
+        Playlist = Playlist,
+        Start = ClipStart,
+        End = ClipEnd,
+        CustomName = CustomName,
         VideoFormatId = SelectedFormat?.FormatId,
         AudioBitrate = SelectedAudioBitrate?.Value ?? "320"
     };
@@ -189,51 +213,40 @@ public partial class DownloadItemViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(preferences);
         _restoredPreferences = preferences;
+        TransferId = preferences.TransferId;
+        Playlist = preferences.Playlist;
+        SetEdit(preferences.CustomName, preferences.Start, preferences.End);
         _requestedPreset = DownloadPreset.Custom;
         ApplySavedFormat(preferences.Format);
         SelectedAudioBitrate = AvailableAudioBitrates.FirstOrDefault(bitrate => bitrate.Value == preferences.AudioBitrate)
             ?? AvailableAudioBitrates[0];
     }
 
-    private void ApplySavedFormat(string format)
-    {
-        switch (format)
-        {
-            case "MOV":
-                IsMovSelected = true;
-                break;
-            case "MP3":
-                IsMp3Selected = true;
-                break;
-            case "WAV":
-                IsWavSelected = true;
-                break;
-            case "FLAC":
-                IsFlacSelected = true;
-                break;
-            default:
-                IsMp4Selected = true;
-                break;
-        }
-    }
+    private void ApplySavedFormat(string format) => OutputFormat = format;
 
     private void ApplyPresetCompatibility(VideoMetadata metadata)
     {
+        if (_defaults.Format is "SRT" or "JPG")
+        {
+            OutputFormat = _defaults.Format;
+            PresetNotice = "";
+            return;
+        }
         var hasAudio = metadata.Formats.Any(format => format.HasAudio);
         var hasVideo = metadata.Formats.Any(format => format.HasVideo);
         var resolution = DownloadPresetPolicy.ResolveFormat(_requestedPreset, hasAudio, hasVideo);
         switch (resolution.Format)
         {
             case DownloadPresetFormat.Mp4:
-                IsMp4Selected = true;
+                OutputFormat = "MP4";
                 break;
             case DownloadPresetFormat.Mp3:
-                IsMp3Selected = true;
+                OutputFormat = "MP3";
                 SelectedAudioBitrate = AvailableAudioBitrates.FirstOrDefault(bitrate => bitrate.Value == "320")
                     ?? AvailableAudioBitrates.FirstOrDefault();
                 break;
             case DownloadPresetFormat.Flac:
-                IsFlacSelected = true;
+                OutputFormat = "FLAC";
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(resolution));
@@ -241,8 +254,8 @@ public partial class DownloadItemViewModel : ObservableObject
 
         if (resolution.Notice == null)
         {
-            if (_defaults.Format is "MOV" or "WAV") ApplySavedFormat(_defaults.Format);
-            if (IsMp3Selected) SelectedAudioBitrate = AvailableAudioBitrates.First(b => b.Value == _defaults.Bitrate);
+            ApplySavedFormat(_defaults.Format);
+            if (OutputFormat == "MP3") SelectedAudioBitrate = AvailableAudioBitrates.First(b => b.Value == _defaults.Bitrate);
         }
         PresetNotice = resolution.Notice ??
             (resolution.Format == DownloadPresetFormat.Mp4 && AvailableFormats.Count == 0
@@ -270,7 +283,7 @@ public partial class DownloadItemViewModel : ObservableObject
 
     private static HttpClient CreateThumbnailHttpClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 4194304 };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) GetIt/1.0");
         return client;
     }
@@ -285,7 +298,7 @@ public partial class DownloadItemViewModel : ObservableObject
                 {
                     try
                     {
-                        var imageBytes = await ThumbnailHttpClient.GetByteArrayAsync(candidate, operation.Token);
+                        var imageBytes = await ThumbnailCache.GetAsync(ThumbnailHttpClient, candidate, operation.Token);
                         using var stream = new InMemoryRandomAccessStream();
                         using (var writer = new DataWriter(stream))
                         {
@@ -341,59 +354,63 @@ public partial class DownloadItemViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsVideoOptionsVisibility))]
-    [NotifyPropertyChangedFor(nameof(MediaInfo))]
-    public partial bool IsMp4Selected { get; set; } = true;
+    [NotifyPropertyChangedFor(nameof(FormatVisibility))]
+    public partial bool Compact { get; set; }
+
+    public Microsoft.UI.Xaml.Visibility FormatVisibility => HasMetadata && (!Compact || IsHeld) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    public IReadOnlyList<string> OutputFormats => DownloadPresetPolicy.SupportedFormats;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsVideoOptionsVisibility))]
-    [NotifyPropertyChangedFor(nameof(MediaInfo))]
-    public partial bool IsMovSelected { get; set; }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMp3OptionsVisibility))]
     [NotifyPropertyChangedFor(nameof(MediaInfo))]
-    public partial bool IsMp3Selected { get; set; }
+    public partial string OutputFormat { get; set; } = "MP4";
+    public Microsoft.UI.Xaml.Visibility IsVideoOptionsVisibility => MediaTools.Video(OutputFormat) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    public Microsoft.UI.Xaml.Visibility IsMp3OptionsVisibility => OutputFormat == "MP3" ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
-    public Microsoft.UI.Xaml.Visibility IsVideoOptionsVisibility => (IsMp4Selected || IsMovSelected) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-    public Microsoft.UI.Xaml.Visibility IsMp3OptionsVisibility => IsMp3Selected ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-
-    partial void OnIsMp4SelectedChanged(bool value)
-    {
-        if (value) { IsMp3Selected = false; IsMovSelected = false; IsWavSelected = false; IsFlacSelected = false; }
-        else if (!IsMovSelected && !IsMp3Selected && !IsWavSelected && !IsFlacSelected) IsMp4Selected = true;
-    }
-
-    partial void OnIsMovSelectedChanged(bool value)
-    {
-        if (value) { IsMp3Selected = false; IsMp4Selected = false; IsWavSelected = false; IsFlacSelected = false; }
-        else if (!IsMp4Selected && !IsMp3Selected && !IsWavSelected && !IsFlacSelected) IsMovSelected = true;
-    }
-
-    partial void OnIsMp3SelectedChanged(bool value)
-    {
-        if (value) { IsMp4Selected = false; IsMovSelected = false; IsWavSelected = false; IsFlacSelected = false; }
-        else if (!IsMp4Selected && !IsMovSelected && !IsWavSelected && !IsFlacSelected) IsMp3Selected = true;
-    }
-
+    public Guid TransferId { get; private set; } = Guid.NewGuid();
+    public string Playlist { get; set; } = "";
+    public string CustomName { get; private set; } = "";
+    public double ClipStart { get; private set; }
+    public double? ClipEnd { get; private set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MediaInfo))]
-    public partial bool IsWavSelected { get; set; }
+    public partial bool SkipRun { get; set; }
+    public bool IsHeld { get; private set; }
+    public string ActionsText => IsHeld ? "Retomar" : "Ações";
+    private TransferPlan? _plan;
 
-    partial void OnIsWavSelectedChanged(bool value)
+    public void SetEdit(string name, double start, double? end)
     {
-        if (value) { IsMp4Selected = false; IsMovSelected = false; IsMp3Selected = false; IsFlacSelected = false; }
-        else if (!IsMp4Selected && !IsMovSelected && !IsMp3Selected && !IsFlacSelected) IsWavSelected = true;
+        CustomName = name.Trim();
+        ClipStart = start;
+        ClipEnd = end;
+        OnPropertyChanged(nameof(DisplayTitle));
+        OnPropertyChanged(nameof(MediaInfo));
+        OnPropertyChanged(nameof(CustomName));
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MediaInfo))]
-    public partial bool IsFlacSelected { get; set; }
-
-    partial void OnIsFlacSelectedChanged(bool value)
+    public void Hold(bool hold)
     {
-        if (value) { IsMp4Selected = false; IsMovSelected = false; IsMp3Selected = false; IsWavSelected = false; }
-        else if (!IsMp4Selected && !IsMovSelected && !IsMp3Selected && !IsWavSelected) IsFlacSelected = true;
+        IsHeld = hold;
+        OnPropertyChanged(nameof(ActionsText));
+        OnPropertyChanged(nameof(IsHeld));
+        OnPropertyChanged(nameof(FormatVisibility));
+        if (hold)
+        {
+            SkipRun = false;
+            if (_plan != null) _plan.RetainOnStop = true;
+            StatusMessage = "Pausado";
+            _cts?.Cancel();
+        }
+        else StatusMessage = "Aguardando na fila…";
+    }
+
+    public void StopItem()
+    {
+        SkipRun = true;
+        if (IsHeld) Hold(false);
+        StatusMessage = "Cancelado. Use Baixar agora para reiniciar.";
+        _cts?.Cancel();
     }
 
     [ObservableProperty]
@@ -560,6 +577,9 @@ public partial class DownloadItemViewModel : ObservableObject
         }
 
         var normalized = message.Trim();
+        if (MediaTools.IsTransient(normalized)) return "Conexão interrompida. Verifique a rede e use Repetir para continuar.";
+        if (normalized.Contains("cookies", StringComparison.OrdinalIgnoreCase) && normalized.Contains("YouTube", StringComparison.OrdinalIgnoreCase))
+            return normalized;
         if (normalized.Contains("Arquivo já existe", StringComparison.OrdinalIgnoreCase))
         {
             return "Já existe um arquivo com esse nome. O arquivo original foi mantido.";
@@ -632,14 +652,14 @@ public partial class DownloadItemViewModel : ObservableObject
                 SelectedFormat = AvailableFormats.FirstOrDefault(format => format.FormatId == previousFormatId) ?? SelectedFormat;
             if (_restoredPreferences is { } savedPreferences)
             {
-                var mediaKind = savedPreferences.Format is "MP3" or "WAV" or "FLAC"
+                var mediaKind = MediaTools.Audio(savedPreferences.Format)
                     ? DownloadPresetFormat.Mp3
                     : DownloadPresetFormat.Mp4;
                 var resolution = DownloadPresetPolicy.ResolveFormat(
                     mediaKind == DownloadPresetFormat.Mp3 ? DownloadPreset.AudioMp3 : DownloadPreset.VideoMp4,
                     meta.Formats.Any(format => format.HasAudio),
                     meta.Formats.Any(format => format.HasVideo));
-                if (resolution.Format != mediaKind)
+                if (resolution.Format != mediaKind && savedPreferences.Format is not ("JPG" or "SRT"))
                 {
                     ApplySavedFormat(resolution.Format == DownloadPresetFormat.Mp3 ? "MP3" : "MP4");
                     PresetNotice = resolution.Notice ?? string.Empty;
@@ -708,16 +728,36 @@ public partial class DownloadItemViewModel : ObservableObject
 
             try
             {
-                var isAudio = IsMp3Selected || IsWavSelected || IsFlacSelected;
+                if (!DownloadPresetPolicy.SupportedFormats.Contains(OutputFormat))
+                    throw new InvalidDataException("Selecione um formato de saída.");
+                var isAudio = MediaTools.Audio(OutputFormat);
+                var settings = SettingsService.LoadSettings();
+                var options = settings.Downloads;
+                _plan = new TransferPlan(TransferId, ClipStart, ClipEnd, settings.RestoreQueueOnStartup, options);
+                destinationFolder = MediaTools.Folder(destinationFolder, OutputFormat, Playlist, options.Organize);
+                var title = CustomName.Length == 0
+                    ? MediaTools.Name(options.NamePattern, Metadata.Title, Metadata.Uploader, Metadata.Id, OutputFormat)
+                    : MediaTools.SafeName(CustomName);
+                if (ClipStart > 0 || ClipEnd.HasValue)
+                {
+                    if (!isAudio && !MediaTools.Video(OutputFormat)) throw new InvalidDataException("Remova o recorte para salvar apenas capa ou legenda.");
+                    if (Metadata.Duration is > 0 && (ClipStart >= Metadata.Duration || ClipEnd > Metadata.Duration + 1))
+                        throw new InvalidDataException("O trecho está fora da duração da mídia.");
+                    if (CustomName.Length == 0) title += $" ({ClipStart:0}-{ClipEnd?.ToString("0") ?? "fim"})";
+                }
+                var estimate = EstimatedBytes;
+                await Task.Run(() => MediaTools.CheckSpace(destinationFolder, estimate), _cts.Token);
+                _cts.Token.ThrowIfCancellationRequested();
+                var current = _cts;
                 var formatId = isAudio ? "bestaudio" : SelectedFormat?.FormatId;
-                var audioFormat = IsWavSelected ? "wav" : IsFlacSelected ? "flac" : "mp3";
+                var audioFormat = isAudio ? OutputFormat.ToLowerInvariant() : "mp3";
                 var audioBitrate = isAudio ? (SelectedAudioBitrate?.Value ?? "192") : "";
-                var videoExt = IsMovSelected ? "mov" : "mp4";
+                var videoExt = OutputFormat.ToLowerInvariant();
 
                 var progressHandler = new Progress<DownloadProgressInfo>(p =>
                 {
-                    if (!IsDownloading || IsDownloadComplete || IsError) return;
-                    if (!p.Status.StartsWith("Pausado", StringComparison.Ordinal)) Progress = p.Percentage;
+                    if (!IsDownloading || IsDownloadComplete || IsError || current != _cts || current.IsCancellationRequested) return;
+                    if (p.Percentage > 0) Progress = Math.Clamp(p.Percentage, 0, 100);
                     Speed = p.Speed;
                     Eta = p.Eta;
                     if (!string.IsNullOrEmpty(p.Status))
@@ -733,7 +773,7 @@ public partial class DownloadItemViewModel : ObservableObject
                 string? companionId = null;
                 if (!isAudio && SelectedFormat is { } selected)
                 {
-                    var language = SettingsService.LoadSettings().Downloads.Language;
+                    var language = options.Language;
                     var audioFormats = Metadata.Formats.Where(f => f.HasAudio && !string.IsNullOrEmpty(f.FormatId)).ToList();
                     var preferred = language.Length == 0 ? null : audioFormats
                         .Where(f => f.Language?.StartsWith(language, StringComparison.OrdinalIgnoreCase) == true)
@@ -756,9 +796,10 @@ public partial class DownloadItemViewModel : ObservableObject
                     progressHandler,
                     _cts.Token,
                     overwriteExistingFiles: false,
-                    titleHint: Metadata.Title,
+                    titleHint: title,
                     saveAsNewCopy: saveAsNewCopy,
-                    companionId: companionId
+                    companionId: companionId,
+                    plan: _plan
                 );
 
                 if (string.IsNullOrWhiteSpace(resultPath) || !File.Exists(resultPath))
@@ -766,7 +807,7 @@ public partial class DownloadItemViewModel : ObservableObject
 
                 DownloadedFilePath = resultPath;
                 DownloadedFolderPath = Path.GetDirectoryName(resultPath) ?? destinationFolder;
-                StatusMessage = "Download concluído com sucesso.";
+                StatusMessage = "";
                 Progress = 100;
                 Speed = string.Empty;
                 Eta = string.Empty;
@@ -774,10 +815,12 @@ public partial class DownloadItemViewModel : ObservableObject
 
                 var historyItem = new HistoryItem
                 {
-                    Title = Metadata.Title,
+                    Title = string.IsNullOrWhiteSpace(CustomName) ? Metadata.Title : CustomName,
                     Url = Url,
                     Thumbnail = Metadata.Thumbnail,
                     LocalFilePath = resultPath,
+                    FileBytes = new FileInfo(resultPath).Length,
+                    Duration = OutputFormat is "JPG" or "SRT" ? null : (ClipEnd ?? Metadata.Duration) - ClipStart,
                     DownloadedAt = DateTime.Now
                 };
                 try
@@ -791,7 +834,8 @@ public partial class DownloadItemViewModel : ObservableObject
             }
             catch (OperationCanceledException)
             {
-                StatusMessage = "Download cancelado pelo usuário.";
+                StatusMessage = IsHeld ? "Pausado" : "Download cancelado pelo usuário.";
+                Speed = Eta = "";
                 IsError = false;
             }
             catch (DownloadFileConflictException ex)
@@ -811,6 +855,7 @@ public partial class DownloadItemViewModel : ObservableObject
             finally
             {
                 _cts?.Dispose();
+                _plan = null;
                 _cts = null;
                 IsDownloading = false;
             }

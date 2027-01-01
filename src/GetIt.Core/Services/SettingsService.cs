@@ -9,6 +9,8 @@ public class AppSettings
 {
     public DownloadOptions Downloads { get; set; } = new();
 
+    public string Accent { get; set; } = "Menta";
+    public string SeenVersion { get; set; } = "";
     public string LastDownloadFolder { get; set; } = string.Empty;
 
     public string FfmpegBinPath { get; set; } = string.Empty;

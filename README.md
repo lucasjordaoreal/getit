@@ -2,7 +2,13 @@
 
 GetIt é um aplicativo Windows para download de mídia, com foco em confiabilidade, boa experiência de uso e estrutura de manutenção profissional. O produto combina interface WinUI 3, downloads via yt-dlp e gestão de fila, histórico e configurações em uma solução que foi preparada para evolução contínua e distribuição.
 
-## GetIt 0.1.5
+## GetIt 0.1.6
+
+- Adicione links com **Ctrl+V**, arraste para a janela e use **Ctrl+Z** para desfazer remoções. No campo de texto, os atalhos mantêm a edição normal.
+- Em **Ações**, priorize um item, personalize o nome ou recorte um trecho. A pausa individual libera uma vaga na fila. Na retomada, o servidor precisa aceitar o aproveitamento das partes já baixadas.
+- Em **Ferramentas**, converta mídia local, repita falhas, ative o modo compacto ou programe o início da fila. O aplicativo deve permanecer aberto. Desligar o PC é opcional e tem contagem de 60 segundos para cancelar.
+- Em **Histórico**, alterne entre lista e grade, marque favoritos, localize um arquivo movido e remova vários registros sem apagar a mídia.
+- Escolha o tema e a cor em **Configurações**. O relatório de diagnóstico inclui o tempo até a interface ficar pronta e a memória em uso. Ele omite links, caminhos, cookies e logs.
 
 Em **Downloads**, cole o link e escolha o formato na linha abaixo. O menu lateral se recolhe em janelas estreitas e pode ser fechado com **Esc**. O **Histórico** reúne busca, filtros e reprodução. Em **Configurações**, você encontra as preferências, ferramentas, atualizações e licenças.
 
@@ -14,7 +20,7 @@ Cada vídeo mostra o próprio progresso. Durante o download, **Pausar** e **Reto
 
 Encontre as versões publicadas em [Releases](https://github.com/lucasjordaoreal/getit/releases). Para usar a edição portátil do Windows x64, extraia o ZIP inteiro e abra `GetIt.exe`. As preferências e o histórico continuam no perfil do usuário. Consulte as [notas da versão](RELEASE.MD).
 
-Em **Opções**, configure formato, resolução, idioma, legenda SRT, limite de velocidade em KiB/s por transferência e até quatro downloads simultâneos. **Aplicar à fila** atualiza itens pendentes. A pausa preserva os arquivos parciais durante a sessão quando o servidor aceita retomada. A restauração após fechar o app recupera links e preferências.
+Em **Opções**, configure formato, resolução, idioma, legenda SRT, limite de velocidade em KiB/s por transferência e até quatro downloads simultâneos. **Aplicar à fila** atualiza itens pendentes. A pausa preserva os arquivos parciais durante a sessão quando o servidor aceita retomada. Ao ativar **Restaurar fila ao iniciar**, o GetIt recupera os links e as preferências e tenta retomar os arquivos parciais em `.getit-work`. Mantenha a mesma pasta e o mesmo formato.
 
 Os cookies do YouTube são opcionais. O GetIt salva o caminho escolhido e prepara uma cópia temporária filtrada por operação. Nunca envie o arquivo de cookies com relatórios de erro. Em **Configurações**, use o diagnóstico para verificar as ferramentas e a leitura do arquivo.
 

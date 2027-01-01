@@ -4,6 +4,8 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace GetIt_App;
 
@@ -22,6 +24,18 @@ public sealed partial class MainWindow : Window
     {
         this.InitializeComponent();
         Motion.Observe(WindowRoot);
+        Rail.SizeChanged += (_, _) => PositionIndicator(false);
+        WindowRoot.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(HighlightPointer), true);
+        var paste = new KeyboardAccelerator { Key = Windows.System.VirtualKey.V, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        paste.Invoked += async (_, args) =>
+        {
+            if (_downloadPage is not { } page || !page.ViewModel.CanAcceptLinks ||
+                FocusManager.GetFocusedElement(WindowRoot.XamlRoot) is TextBox or RichEditBox or PasswordBox) return;
+            args.Handled = true;
+            DownloadsTab.IsChecked = true;
+            await page.PasteLinkAsync();
+        };
+        WindowRoot.KeyboardAccelerators.Add(paste);
         Motion.MotionDisabled += FinishResize;
         ExtendsContentIntoTitleBar = true;
         ConfigureWindow();
@@ -175,6 +189,58 @@ public sealed partial class MainWindow : Window
         resize.Begin();
     }
 
+    private void PositionIndicator(bool animate)
+    {
+        var tab = SettingsTab.IsChecked == true ? SettingsTab : HistoryTab.IsChecked == true ? HistoryTab : DownloadsTab;
+        if (tab.ActualHeight <= 0 || Rail.ActualHeight <= 0) return;
+        var center = tab.TransformToVisual(Rail).TransformPoint(new Windows.Foundation.Point(0, tab.ActualHeight / 2)).Y;
+        var top = Math.Max(0, center - Rail.Padding.Top - NavIndicator.Height / 2);
+        var delta = NavIndicator.Margin.Top - top;
+        NavIndicator.Margin = new Thickness(0, top, 0, 0);
+        if (animate && Math.Abs(delta) > 0.5) Motion.Enter(NavIndicator, 0, (float)Math.Clamp(delta, -22, 22), 175);
+    }
+
+    private void HighlightPointer(object sender, PointerRoutedEventArgs e)
+    {
+        if (!Motion.Enabled || e.OriginalSource is not DependencyObject node) return;
+        while (node is UIElement && node is not Button)
+            node = VisualTreeHelper.GetParent(node);
+        if (node is not Button { IsEnabled: true } button || VisualTreeHelper.GetChildrenCount(button) == 0 ||
+            VisualTreeHelper.GetChild(button, 0) is not Grid { Name: "Face" } face || face.Children.Count < 2 ||
+            face.Children[1] is not Border { Name: "Highlight" } edge || NavIndicator.Background is not SolidColorBrush accent) return;
+        if (edge.BorderBrush is not LinearGradientBrush light)
+        {
+            light = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute };
+            foreach (var offset in new double[] { 0, 0.5, 1 }) light.GradientStops.Add(new GradientStop { Offset = offset });
+            edge.BorderBrush = light;
+        }
+        var point = e.GetCurrentPoint(button).Position;
+        light.StartPoint = new Windows.Foundation.Point(point.X - 64, 0);
+        light.EndPoint = new Windows.Foundation.Point(point.X + 64, 0);
+        var color = accent.Color;
+        color.A = 35;
+        light.GradientStops[0].Color = light.GradientStops[2].Color = color;
+        color.A = 175;
+        light.GradientStops[1].Color = color;
+    }
+
+    internal void QueueAgain(string url)
+    {
+        DownloadsTab.IsChecked = true;
+        if (_downloadPage is not { } page) return;
+        var existing = page.ViewModel.DownloadQueue.FirstOrDefault(item =>
+            Services.MediaUrlPolicy.QueueKey(item.Url) == Services.MediaUrlPolicy.QueueKey(url));
+        if (existing != null)
+        {
+            if (existing.IsDownloadComplete) existing.PrepareAnotherDownloadCommand.Execute(null);
+            else page.ViewModel.InputError = "Este link já está na fila.";
+            if (page.FindName("QueueList") is ListView list) list.ScrollIntoView(existing);
+            return;
+        }
+        page.ViewModel.Url = url;
+        if (page.ViewModel.CanAddUrl) page.ViewModel.AddUrlCommand.Execute(null);
+    }
+
     private void PageSelected(object sender, RoutedEventArgs e)
     {
         var next = ReferenceEquals(sender, SettingsTab) ? 2 : ReferenceEquals(sender, HistoryTab) ? 1 : 0;
@@ -182,8 +248,9 @@ public sealed partial class MainWindow : Window
         if (RootFrame.CurrentSourcePageType == type) return;
         var direction = Math.Sign(next - _section);
         _section = next;
+        PositionIndicator(RootFrame.Content != null);
         RootFrame.Navigate(type, null, new SuppressNavigationTransitionInfo());
-        var page = (Page)RootFrame.Content;
+        if (RootFrame.Content is not Page page) return;
         Motion.Track(page);
         Motion.Enter(page, 16 * direction, direction == 0 ? 12 : 0, 190);
     }
