@@ -35,7 +35,7 @@ public static class DownloadPresetPolicy
     });
 
     public static IReadOnlyList<string> SupportedFormats { get; } =
-        Array.AsReadOnly(new[] { "MP4", "MOV", "MP3", "WAV", "FLAC" });
+        Array.AsReadOnly(new[] { "MP4", "MOV", "MP3", "WAV", "FLAC", "MKV", "WEBM", "M4A", "AAC", "OPUS", "JPG", "SRT" });
 
     public static DownloadPresetDefaults GetDefaults(DownloadPreset preset) => preset switch
     {

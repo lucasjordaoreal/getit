@@ -1,3 +1,23 @@
+# GetIt v0.1.6
+
+### Instalação no Windows x64
+
+Extraia todo o conteúdo de `GetIt-v0.1.6-win-x64.zip` em uma pasta gravável e abra `GetIt.exe`. O aplicativo utiliza o histórico e as preferências do perfil do Windows. O executável não tem assinatura digital do editor. O pacote inclui yt-dlp. Use **Configurar automaticamente** caso faltem FFmpeg, FFprobe ou Deno.
+
+### Fila e mídia
+
+- Cole novos links durante a transferência, arraste itens pendentes e use **Baixar agora** para dar prioridade na próxima vaga. Pause, retome ou cancele um item sem parar os demais. Desfaça remoções com **Ctrl+Z**.
+- A fila estima o tamanho quando há informações suficientes. O aplicativo verifica o espaço disponível antes de iniciar e tenta se reconectar em falhas temporárias de rede. Arquivos temporários da conversão podem exigir espaço adicional.
+- Em **Configurações**, ative **Restaurar fila ao iniciar** para tentar aproveitar partes compatíveis após fechar e reabrir. O servidor, o formato e a pasta de destino influenciam a retomada.
+- Além dos formatos anteriores, há MKV, WebM, M4A, AAC, Opus, capa JPG e legenda SRT. A presença da capa e das legendas depende do site. Em **Opções**, escolha o idioma, o padrão de nomes e a separação em pastas.
+- Em **Ações**, personalize o nome e defina um trecho. O recorte baixa a mídia completa antes de processar o trecho localmente e omite legendas externas. O conversor em **Ferramentas** também aceita mídia do computador. A aceleração por hardware é opcional nas conversões H.264 compatíveis.
+
+### Interface e histórico
+
+- O histórico reúne lista por data, grade, favoritos, seleção múltipla, link original e localização de arquivos movidos. A remoção afeta somente os registros.
+- **Ferramentas** reúne o modo compacto, as novas tentativas e o agendamento. Mantenha o GetIt aberto e o PC acordado. O desligamento do computador fica desmarcado por padrão e exige a conclusão da fila. Você tem 60 segundos para cancelar.
+- Em **Configurações**, escolha uma cor de destaque, acompanhe o tema do Windows e exporte um diagnóstico sem endereços, cookies ou caminhos locais.
+
 # GetIt v0.1.5
 
 ### Nova interface

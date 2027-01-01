@@ -44,6 +44,33 @@ public class DownloadQueuePersistenceServiceTests
     }
 
     [Fact]
+    public async Task PreservesPartialTransferIdentityAndEditWithoutAcceptingCorruptRanges()
+    {
+        using var directory = new TemporaryDirectory();
+        var service = new DownloadQueuePersistenceService(Path.Combine(directory.Path, "queue.json"));
+        var entry = new PersistedQueueItem
+        {
+            Url = "https://example.test/clip",
+            Format = "WEBM",
+            Playlist = "Aulas",
+            Start = 12,
+            End = 56,
+            CustomName = "Aula 01"
+        };
+        var queue = new DownloadQueueSnapshot { Items = [entry] };
+        await service.SaveAsync(queue);
+        entry.End = 3;
+        await Assert.ThrowsAsync<JsonFilePersistenceException>(() => service.SaveAsync(queue));
+        var loaded = Assert.Single((await service.LoadAsync()).Snapshot.Items);
+        Assert.Equal(entry.TransferId, loaded.TransferId);
+        Assert.Equal("WEBM", loaded.Format);
+        Assert.Equal("Aulas", loaded.Playlist);
+        Assert.Equal("Aula 01", loaded.CustomName);
+        Assert.Equal(12, loaded.Start);
+        Assert.Equal(56d, loaded.End);
+    }
+
+    [Fact]
     public async Task InvalidQueueFileIsPreservedWhenNoRecoveryCopyExists()
     {
         using var directory = new TemporaryDirectory();

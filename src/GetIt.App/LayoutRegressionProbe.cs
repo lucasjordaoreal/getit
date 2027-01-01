@@ -91,7 +91,7 @@ internal static class LayoutRegressionProbe
 
             // Exercise the real Add command against an in-memory metadata provider.
             var metadataService = new SyntheticMetadataService();
-            var commandModel = new MainPageViewModel(metadataService);
+            var commandModel = new MainPageViewModel(metadataService, new AppSettings { RestoreQueueOnStartup = false, IsAutoPasteEnabled = false });
             try
             {
                 commandModel.Url = "https://example.invalid/video";
@@ -104,6 +104,18 @@ internal static class LayoutRegressionProbe
                 commandModel.AddUrlCommand.Execute(null);
                 report.Check("add/duplicate-rejected", commandModel.DownloadQueue.Count == 1 && commandModel.InputError.Length > 0);
                 report.Check("add/single-metadata-request", metadataService.Calls == 1);
+                var single = commandModel.DownloadQueue.Single();
+                single.SetEdit("Teste", 2, 4);
+                commandModel.RemoveItems(new[] { single });
+                commandModel.Undo();
+                report.Check("queue/undo-retains-edit", commandModel.DownloadQueue.Single() == single && single.ClipEnd == 4);
+                commandModel.Compact = true;
+                report.Check("queue/compact", single.FormatVisibility == Visibility.Collapsed);
+                single.Hold(true);
+                report.Check("queue/compact-resume", !commandModel.CanStartDownloads && single.FormatVisibility == Visibility.Visible);
+                single.Hold(false);
+                report.Check("queue/unhold", commandModel.CanStartDownloads);
+                await CheckLiveQueue(report, outputDirectory);
             }
             finally { await commandModel.ShutdownAsync(); }
 
@@ -301,6 +313,12 @@ internal static class LayoutRegressionProbe
         var suffix = compact ? "-compact" : "";
         var rail = (Grid)root.FindName("Rail");
         var initialMotion = Motion.Enabled;
+        var indicator = (Border)root.FindName("NavIndicator");
+        var accent = (SolidColorBrush)indicator.Background;
+        Appearance.Apply("Coral");
+        report.Check("theme/switch-accent" + suffix, accent.Color.R is 0xFF or 0xA8);
+        Appearance.Apply("Menta");
+        report.Check("theme/restore-accent" + suffix, accent.Color.R is 0x63 or 0x00);
         var dialog = new MotionDialog
         {
             XamlRoot = root.XamlRoot,
@@ -347,6 +365,14 @@ internal static class LayoutRegressionProbe
         report.Check("history/layout" + suffix, player.ActualWidth > 0 && list.ActualHeight > 0 &&
             Grid.GetRow(player) == (history.ActualWidth >= 760 ? 0 : 1));
         await CaptureAsync(window, directory, "history" + suffix);
+        var grid = (GridView)history.FindName("HistoryGrid");
+        var tiles = (Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)history.FindName("Tiles");
+        tiles.IsChecked = true;
+        ((TextBox)history.FindName("HistorySearchBox")).Text = "costa";
+        await SettleAsync(history);
+        report.Check("history/grid" + suffix, grid.Visibility == Visibility.Visible && grid.Items.Count == 1);
+        await CaptureAsync(window, directory, "tiles" + suffix);
+        tiles.IsChecked = false;
         ((TextBox)history.FindName("HistorySearchBox")).Text = "xyz";
         await SettleAsync(history);
         report.Check("history/search" + suffix, list.Visibility == Visibility.Collapsed);
@@ -469,15 +495,65 @@ internal static class LayoutRegressionProbe
         }
         public Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate,
             string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default,
-            bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null)
+            bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null, TransferPlan? plan = null)
         {
             Calls++;
             throw new InvalidOperationException("Downloads are not allowed in the layout probe.");
         }
     }
 
+    private static async Task CheckLiveQueue(ProbeReport report, string folder)
+    {
+        var fake = new SyntheticMetadataService { AllowSimulatedTransfers = true };
+        async Task<DownloadItemViewModel> Create(string name)
+        {
+            var entry = new DownloadItemViewModel("https://example.invalid/" + name, fake);
+            await entry.FetchMetadataAsync();
+            return entry;
+        }
+        var a = await Create("a");
+        var b = await Create("b");
+        var c = await Create("c");
+        var queue = new List<DownloadItemViewModel> { a, b };
+        var service = new DownloadQueueService();
+        var job = service.DownloadAllAsync(queue, folder, 1);
+        async Task WaitForCount(int count)
+        {
+            for (int i = 0; i < 150 && fake.Order.Count < count; i++) await Task.Delay(20);
+            if (fake.Order.Count < count) throw new InvalidOperationException($"Transfer {count} was not dispatched.");
+        }
+        try
+        {
+            await WaitForCount(1);
+            service.SetPaused(true);
+            queue.Insert(1, c);
+            a.Hold(true);
+            await Task.Delay(75);
+            report.Check("queue/pause-releases-slot", !a.IsDownloading && a.IsHeld && fake.Order.Count == 1);
+            service.SetPaused(false);
+            await WaitForCount(2);
+            report.Check("queue/live-add-and-reorder", fake.Order[1] == c.Url && !b.IsDownloading);
+            a.Hold(false);
+            service.Request(a);
+            c.StopItem();
+            await WaitForCount(3);
+            report.Check("queue/prioritized-resume", fake.Order[2] == a.Url && c.SkipRun);
+            a.StopItem();
+            await WaitForCount(4);
+            report.Check("queue/cancel-one-continues", fake.Order[3] == b.Url);
+        }
+        finally
+        {
+            service.CancelAll(queue);
+            await job.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        report.Check("queue/stopped", queue.All(i => !i.IsDownloading && !i.IsError));
+    }
+
     private sealed class SyntheticMetadataService : IDownloadService
     {
+        public bool AllowSimulatedTransfers { get; init; }
+        public List<string> Order { get; } = [];
         public int Calls { get; private set; }
         public Task<VideoMetadata?> FetchMetadataAsync(string url, CancellationToken cancellationToken = default)
         {
@@ -492,8 +568,14 @@ internal static class LayoutRegressionProbe
         }
         public Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate,
             string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default,
-            bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null) =>
-            throw new InvalidOperationException("Downloads are not allowed in the Add command check.");
+            bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null, TransferPlan? plan = null)
+        {
+            if (!AllowSimulatedTransfers) throw new InvalidOperationException("Downloads are not allowed in the Add command check.");
+            Order.Add(url);
+            var pending = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            cancellationToken.Register(() => pending.TrySetCanceled(cancellationToken));
+            return pending.Task;
+        }
     }
 
     private sealed class ProbeReport

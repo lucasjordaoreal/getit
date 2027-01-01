@@ -52,6 +52,8 @@
                                 <ToggleSwitch x:Name="ThemeToggle" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Tema claro"
                                               MinWidth="0" Width="46" OffContent="" OnContent="" Toggled="ThemeToggle_Toggled" />
                             </Grid>
+                            <CheckBox x:Name="FollowWindows" Content="Seguir o tema do Windows" Click="SystemThemeChanged" />
+                            <ComboBox x:Name="AccentPicker" Header="Cor de destaque" HorizontalAlignment="Stretch" SelectionChanged="AccentChanged" />
                             <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -181,7 +183,8 @@
                                 <TextBlock Text="Suporte e licenças" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
                             </StackPanel>
                             <Button Content="Executar diagnóstico" Click="RunDiagnostics_Click" HorizontalAlignment="Stretch" />
-                            <InfoBar x:Name="DiagnosticsResult" IsOpen="False" IsClosable="True" />
+                            <Button Content="Exportar relatório sem dados pessoais" Click="ExportDiagnostics" HorizontalAlignment="Stretch" />
+                        <InfoBar x:Name="DiagnosticsResult" IsOpen="False" IsClosable="True" />
                             <Border Height="1" Background="{ThemeResource AppBorderBrush}" />
                             <TextBlock Text="Desenvolvido por Lucas Jordão" Style="{StaticResource Detail}" />
                             <StackPanel Orientation="Horizontal" Spacing="12">

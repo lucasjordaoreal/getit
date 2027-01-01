@@ -12,10 +12,15 @@ using GetIt_App.Models;
 
 namespace GetIt_App.Services;
 
+public sealed record TransferPlan(Guid Id, double Start, double? End, bool Restore, DownloadOptions Options)
+{
+    public bool RetainOnStop { get; set; }
+}
+
 public interface IDownloadService
 {
     Task<VideoMetadata?> FetchMetadataAsync(string url, CancellationToken cancellationToken = default);
-    Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate, string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default, bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null);
+    Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate, string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default, bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null, TransferPlan? plan = null);
 }
 
 public sealed class DownloadFileConflictException(string path)
@@ -151,7 +156,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         }
     }
 
-    private static string FfmpegPath => Path.Combine(FfmpegBinPath, "ffmpeg.exe");
+    internal static string FfmpegPath => Path.Combine(FfmpegBinPath, "ffmpeg.exe");
 
     private static string NormalizePath(string? path)
     {
@@ -259,7 +264,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             || (deviceName.Length == 4 && (deviceName.StartsWith("COM", StringComparison.Ordinal) || deviceName.StartsWith("LPT", StringComparison.Ordinal))
                 && deviceName[3] is >= '1' and <= '9')) targetName = "_" + targetName;
         var target = Path.Combine(downloadDir, targetName + ".mov");
-        var converter = new FfmpegVideoConverter(FfmpegPath);
+        var converter = new FfmpegVideoConverter(FfmpegPath, SettingsService.LoadSettings().Downloads.Hardware ? null : Array.Empty<string>());
         var conversionProgress = new Progress<VideoConversionProgress>(update => progress?.Report(new DownloadProgressInfo
         {
             Percentage = update.Percentage,
@@ -289,15 +294,27 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         public string Path { get; }
         public bool Keep { get; set; }
 
-        public TemporaryDownloadDirectory(string downloadDirectory)
+        private readonly FileStream _lease;
+        private readonly TransferPlan? _plan;
+        private readonly CancellationToken _token;
+        public TemporaryDownloadDirectory(string downloadDirectory, TransferPlan? plan, string identity, CancellationToken token)
         {
-            Path = System.IO.Path.Combine(downloadDirectory, ".getit-work", Guid.NewGuid().ToString("N"));
+            _plan = plan;
+            _token = token;
+            var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..16];
+            var root = System.IO.Path.Combine(downloadDirectory, ".getit-work");
+            Path = System.IO.Path.Combine(root, $"{plan?.Id ?? Guid.NewGuid():N}-{key}");
             Directory.CreateDirectory(Path);
+            if (new DirectoryInfo(root).Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+                new DirectoryInfo(Path).Attributes.HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException("A pasta temporária não pode ser um atalho.");
+            _lease = new FileStream(System.IO.Path.Combine(Path, ".getit-lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
 
         public void Dispose()
         {
-            if (Keep) return;
+            _lease.Dispose();
+            if (Keep || (_token.IsCancellationRequested && (_plan?.RetainOnStop == true || _plan?.Restore == true))) return;
             try
             {
                 if (Directory.Exists(Path))
@@ -703,45 +720,52 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         finally { MetadataSlots.Release(); }
     }
 
-    public async Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate, string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default, bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null)
+    public async Task<string?> DownloadAsync(string url, string formatId, bool isAudioOnly, string audioFormat, string audioBitrate, string videoExt, string downloadDir, IProgress<DownloadProgressInfo> progress, CancellationToken cancellationToken = default, bool overwriteExistingFiles = false, string? titleHint = null, bool saveAsNewCopy = false, string? companionId = null, TransferPlan? plan = null)
     {
-        string normalizedAudioFormat = audioFormat.Trim().ToLowerInvariant();
-        if (isAudioOnly && normalizedAudioFormat is not ("mp3" or "wav" or "flac"))
-        {
-            throw new ArgumentOutOfRangeException(nameof(audioFormat), audioFormat, "Formato de áudio não suportado.");
-        }
-
-        var targetExtension = isAudioOnly ? normalizedAudioFormat : (string.IsNullOrWhiteSpace(videoExt) ? "mp4" : videoExt.TrimStart('.'));
-        var convertMov = !isAudioOnly && targetExtension.Equals("mov", StringComparison.OrdinalIgnoreCase);
+        var options = plan?.Options ?? SettingsService.LoadSettings().Downloads;
+        var format = (isAudioOnly ? audioFormat : videoExt).TrimStart('.').ToUpperInvariant();
+        if (!DownloadPresetPolicy.SupportedFormats.Contains(format)) throw new ArgumentException("Formato inválido.");
+        var sidecar = format is "JPG" or "SRT";
+        var clip = plan is not null && (plan.Start > 0 || plan.End != null) && !sidecar;
+        var transcode = clip || format is "WEBM" or "AAC";
+        var normalizedAudioFormat = audioFormat.Trim().ToLowerInvariant();
+        var targetExtension = format.ToLowerInvariant();
+        var intermediate = transcode && !isAudioOnly ? "mkv" : targetExtension;
+        var convertMov = intermediate == "mov";
         await EnsureEngineAvailableAsync(convertMov, cancellationToken);
-
-        ValidateDownloadDirectory(downloadDir);
+        await Task.Run(() => ValidateDownloadDirectory(downloadDir), cancellationToken);
         downloadDir = Path.GetFullPath(downloadDir);
-
-        string expectedPath = GetFallbackTargetPath(downloadDir, targetExtension, titleHint);
-
+        var expectedPath = GetFallbackTargetPath(downloadDir, targetExtension, titleHint);
         if (File.Exists(expectedPath) && !overwriteExistingFiles && !saveAsNewCopy)
             throw new DownloadFileConflictException(expectedPath);
 
-        using var operationDirectory = new TemporaryDownloadDirectory(downloadDir);
+        var identity = string.Join("\n", url, format, formatId, companionId, audioBitrate, options.Language, options.Subtitles, plan?.Start, plan?.End);
+        using var operationDirectory = new TemporaryDownloadDirectory(downloadDir, plan, identity, cancellationToken);
         var sourceDirectory = operationDirectory.Path;
-
         var arguments = new List<string>
         {
             "--ignore-config", "--force-ipv4", "--no-playlist", "--playlist-items", "1",
             "--socket-timeout", "30", "--retries", "3", "--fragment-retries", "3",
             "--ffmpeg-location", FfmpegPath, "--encoding", "UTF-8", "--windows-filenames", "--trim-filenames", "180"
         };
-        var options = SettingsService.LoadSettings().Downloads;
-        arguments.AddRange(options.ExtraArguments(isAudioOnly && normalizedAudioFormat == "mp3", !isAudioOnly));
-        var separateTracks = !isAudioOnly && !string.IsNullOrEmpty(companionId);
+        arguments.AddRange(options.ExtraArguments(isAudioOnly && !transcode && normalizedAudioFormat == "mp3", !isAudioOnly && !sidecar && !clip));
+        var separateTracks = !sidecar && !isAudioOnly && !string.IsNullOrEmpty(companionId);
         var selector = companionId is null ? options.Selector(formatId, isAudioOnly, convertMov)
             : separateTracks ? $"{formatId},{companionId}" : formatId;
-        arguments.AddRange(new[] { "-f", selector });
-        if (isAudioOnly)
+        if (!sidecar) arguments.AddRange(new[] { "-f", selector });
+        if (format == "JPG")
+            arguments.AddRange(new[] { "--skip-download", "--write-thumbnail", "--convert-thumbnails", "jpg" });
+        else if (format == "SRT")
+            arguments.AddRange(new[] { "--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs",
+                options.Subtitles.Length == 0 ? "pt-BR,pt" : options.Subtitles, "--sub-format", "srt/vtt/best", "--convert-subs", "srt" });
+        else if (isAudioOnly)
         {
-            arguments.AddRange(new[] { "--extract-audio", "--audio-format", normalizedAudioFormat });
-            if (normalizedAudioFormat == "mp3") arguments.AddRange(new[] { "--audio-quality", audioBitrate + "K" });
+            // Keep the original stream when FFmpeg still needs to trim or encode it.
+            if (!transcode)
+            {
+                arguments.AddRange(new[] { "--extract-audio", "--audio-format", normalizedAudioFormat });
+                if (normalizedAudioFormat == "mp3") arguments.AddRange(new[] { "--audio-quality", audioBitrate + "K" });
+            }
         }
         else if (convertMov || separateTracks)
         {
@@ -749,14 +773,14 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         }
         else
         {
-            arguments.AddRange(new[] { "--merge-output-format", targetExtension, "--remux-video", targetExtension });
+            arguments.AddRange(new[] { "--merge-output-format", intermediate, "--remux-video", intermediate });
         }
         arguments.AddRange(new[]
         {
             "--no-simulate", "--progress", "--newline", "--progress-delta", "0.2",
             "--print", $"post_process:{PostProcessingMarker}%(id)s",
             "--print", $"after_move:{FinalPathMarker}%(filepath)s",
-            "-o", Path.Combine(sourceDirectory, convertMov || separateTracks ? "%(title)s.f%(format_id)s.%(ext)s" : "%(title)s.%(ext)s")
+            "-o", Path.Combine(sourceDirectory, convertMov || separateTracks ? "media.f%(format_id)s.%(ext)s" : "media.%(ext)s")
         });
         using var session = new YouTubeSession(url, SettingsService.LoadSettings().YouTubeCookiesPath);
         var analysis = _analysis.Take(url, DateTimeOffset.UtcNow);
@@ -764,6 +788,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         var downloadedPaths = new List<string>();
         string? finalPath;
         var refreshed = false;
+        var reconnects = 0;
         while (true)
         {
             await Transfers.WaitAsync(cancellationToken);
@@ -786,6 +811,18 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
                 refreshed = true;
                 analysis = null;
                 progress?.Report(new DownloadProgressInfo { Status = "Renovando o link da mídia…" });
+            }
+
+            catch (InvalidOperationException ex) when (MediaTools.IsTransient(ex.Message))
+            {
+                if (++reconnects > 3)
+                {
+                    operationDirectory.Keep = plan != null;
+                    throw;
+                }
+                analysis = null;
+                progress?.Report(new DownloadProgressInfo { Status = $"Reconectando… tentativa {reconnects} de 3" });
+                await Task.Delay(TimeSpan.FromSeconds(1 << reconnects), cancellationToken);
             }
 
             async Task<string?> RunTransferAsync()
@@ -945,7 +982,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
 
         string PublishSubtitles(string media)
         {
-            if (isAudioOnly || options.Subtitles.Length == 0 || !Directory.Exists(sourceDirectory)) return media;
+            if (clip || isAudioOnly || options.Subtitles.Length == 0 || !Directory.Exists(sourceDirectory)) return media;
             try
             {
                 // yt-dlp may emit the same language once for each selected stream.
@@ -965,6 +1002,13 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             return media;
         }
 
+        if (sidecar)
+        {
+            var output = Directory.EnumerateFiles(sourceDirectory, "*." + targetExtension)
+                .Where(file => new FileInfo(file).Length > 0).OrderBy(file => file, StringComparer.Ordinal).FirstOrDefault()
+                ?? throw new InvalidDataException(format == "SRT" ? "Nenhuma legenda no idioma escolhido. Confira Opções." : "Capa indisponível.");
+            return NonOverwritingFilePublisher.Move(output, expectedPath, saveAsNewCopy);
+        }
         if (separateTracks)
         {
             var files = DownloadOutputResolver.GetProducedFiles(downloadedPaths, sourceDirectory);
@@ -981,9 +1025,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
                         sourceDirectory, downloadDir, titleHint, overwriteExistingFiles, saveAsNewCopy, progress, cancellationToken);
                     return PublishSubtitles(result);
                 }
-                var name = Path.GetFileNameWithoutExtension(files[0]);
-                if (name.EndsWith(".f" + formatId, StringComparison.Ordinal)) name = name[..^(formatId.Length + 2)];
-                finalPath = Path.Combine(sourceDirectory, name + ".mp4");
+                finalPath = Path.Combine(sourceDirectory, $"merged-{Guid.NewGuid():N}.{intermediate}");
                 progress?.Report(new DownloadProgressInfo { Status = "Combinando vídeo e áudio…", Percentage = 99 });
                 await MediaTrackMuxer.CombineAsync(FfmpegPath, files[0], files[1], finalPath, cancellationToken);
             }
@@ -1017,11 +1059,21 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
             }
         }
 
-        var resolvedPath = DownloadOutputResolver.ResolveSingleFile(finalPath, sourceDirectory, targetExtension);
+        var resolvedPath = isAudioOnly && transcode
+            ? DownloadOutputResolver.GetProducedFiles(new[] { finalPath ?? "" }, sourceDirectory)
+                .SingleOrDefault(path => Path.GetFileName(path).StartsWith("media.", StringComparison.OrdinalIgnoreCase))
+            : DownloadOutputResolver.ResolveSingleFile(finalPath, sourceDirectory, intermediate);
         if (resolvedPath is null)
             throw new FileNotFoundException("Não foi possível localizar um arquivo completo produzido por esta operação de download.", sourceDirectory);
 
-        var targetPath = Path.Combine(downloadDir, Path.GetFileName(resolvedPath));
+        var targetPath = expectedPath;
+        if (transcode)
+        {
+            progress?.Report(new DownloadProgressInfo { Percentage = 99, Status = clip ? "Recortando trecho…" : $"Convertendo para {format}…" });
+            var converted = await MediaTools.ConvertAsync(FfmpegPath, resolvedPath, targetPath, plan?.Start ?? 0, plan?.End,
+                options.Hardware, cancellationToken, saveAsNewCopy, audioBitrate);
+            return PublishSubtitles(converted);
+        }
         if (overwriteExistingFiles)
         {
             File.Move(resolvedPath, targetPath, overwrite: true);

@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Windows.Storage.Pickers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -47,6 +50,7 @@ public sealed partial class HistoryPage : Page
     private async void HistoryPage_Loaded(object sender, RoutedEventArgs e)
     {
         Motion.Track(HistoryList);
+        Motion.Track(HistoryGrid);
         Motion.Track(HistoryEmptyState);
         Motion.Track(PlayerEmptyState);
         Motion.Track(HistoryPersistenceInfoBar);
@@ -78,7 +82,25 @@ public sealed partial class HistoryPage : Page
 
     private async System.Threading.Tasks.Task LoadHistoryAsync()
     {
-        _allHistory = await HistoryService.LoadHistoryAsync();
+        var items = await HistoryService.LoadHistoryAsync();
+        await Task.Run(() =>
+        {
+            foreach (var item in items)
+            {
+                item.Available = File.Exists(item.LocalFilePath);
+                if (item.Available == true && item.FileBytes <= 0)
+                {
+                    try { item.FileBytes = new FileInfo(item.LocalFilePath).Length; }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        });
+        _allHistory = items;
+        if (_currentPlayingItem is { } current)
+        {
+            _currentPlayingItem = items.FirstOrDefault(i => i.LocalFilePath == current.LocalFilePath);
+            if (_currentPlayingItem != null) _currentPlayingItem.IsPlaying = current.IsPlaying;
+        }
         var persistenceWarning = HistoryService.LastLoadWarning;
         HistoryPersistenceInfoBar.IsOpen = !string.IsNullOrWhiteSpace(persistenceWarning);
         if (persistenceWarning is not null)
@@ -99,22 +121,118 @@ public sealed partial class HistoryPage : Page
             2 => HistoryMediaFilter.Audios,
             _ => HistoryMediaFilter.All
         };
-        var visibleHistory = HistoryFilterPolicy.Filter(_allHistory, HistorySearchBox.Text, selectedFilter);
-        HistoryList.ItemsSource = visibleHistory;
+        var visibleHistory = HistoryFilterPolicy.Filter(_allHistory.Where(i => FavoritesOnly.IsChecked != true || i.Favorite), HistorySearchBox.Text, selectedFilter);
+        for (var i = 0; i < visibleHistory.Count; i++)
+            visibleHistory[i].StartsDay = i == 0 || visibleHistory[i].LocalDay != visibleHistory[i - 1].LocalDay;
+        bool tiles = Tiles.IsChecked == true;
+        bool selecting = SelectMany.IsChecked == true;
+        HistoryList.SelectionMode = HistoryGrid.SelectionMode = selecting ? ListViewSelectionMode.Multiple : ListViewSelectionMode.None;
+        HistoryList.ItemsSource = tiles ? null : visibleHistory;
+        HistoryGrid.ItemsSource = tiles ? visibleHistory : null;
         var hasHistory = _allHistory.Count > 0;
         var hasVisibleItems = visibleHistory.Count > 0;
-        HistoryList.Visibility = hasVisibleItems ? Visibility.Visible : Visibility.Collapsed;
+        HistoryGrid.Visibility = hasVisibleItems && tiles ? Visibility.Visible : Visibility.Collapsed;
+        HistoryList.Visibility = hasVisibleItems && !tiles ? Visibility.Visible : Visibility.Collapsed;
         HistoryEmptyState.Visibility = hasVisibleItems ? Visibility.Collapsed : Visibility.Visible;
         HistoryEmptyTitle.Text = hasHistory ? "Nenhum resultado encontrado" : "Nenhum download ainda";
         HistoryEmptyDescription.Text = hasHistory
             ? "Altere a pesquisa ou o filtro para ver outros downloads."
             : "As mídias concluídas aparecerão aqui.";
-        ClearHistoryButton.Visibility = hasHistory ? Visibility.Visible : Visibility.Collapsed;
+        HistoryActions.Visibility = hasHistory ? Visibility.Visible : Visibility.Collapsed;
+        RemoveSelection.Visibility = selecting ? Visibility.Visible : Visibility.Collapsed;
+        ClearHistoryButton.Visibility = hasHistory && !selecting ? Visibility.Visible : Visibility.Collapsed;
         HistorySearchBox.Visibility = hasHistory ? Visibility.Visible : Visibility.Collapsed;
         HistoryFilterComboBox.Visibility = hasHistory ? Visibility.Visible : Visibility.Collapsed;
         ClearSearchButton.Visibility = hasHistory && !string.IsNullOrWhiteSpace(HistorySearchBox.Text)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    public static Visibility HeaderVisibility(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
+    private void ViewChanged(object sender, RoutedEventArgs e) => UpdateHistoryView();
+
+    private void Notice(string message)
+    {
+        HistoryPersistenceInfoBar.Severity = InfoBarSeverity.Warning;
+        HistoryPersistenceInfoBar.Message = message;
+        HistoryPersistenceInfoBar.IsOpen = true;
+    }
+
+    private async Task ChangeAsync(HistoryItem[] items, Action<HistoryItem>? edit)
+    {
+        try
+        {
+            await HistoryService.EditAsync(items, edit);
+            await LoadHistoryAsync();
+        }
+        catch (JsonFilePersistenceException) { Notice("Não foi possível salvar a alteração no histórico."); }
+    }
+
+    private async void StarClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: HistoryItem item })
+            await ChangeAsync([item], record => record.Favorite = !item.Favorite);
+    }
+
+    private async void RemoveSelected(object sender, RoutedEventArgs e)
+    {
+        ListViewBase view = Tiles.IsChecked == true ? HistoryGrid : HistoryList;
+        var items = view.SelectedItems.OfType<HistoryItem>().ToArray();
+        if (items.Length == 0) { Notice("Selecione os registros para remover."); return; }
+        var dialog = new MotionDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = $"Remover {items.Length} registro(s)?",
+            Content = "Os arquivos serão mantidos no computador.",
+            PrimaryButtonText = "Remover",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        SelectMany.IsChecked = false;
+        await ChangeAsync(items, null);
+    }
+
+    private void MoreHistory(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: HistoryItem item } button) return;
+        var menu = new MenuFlyout();
+        void Add(string label, Action run)
+        {
+            var action = new MenuFlyoutItem { Text = label };
+            action.Click += (_, _) => run();
+            menu.Items.Add(action);
+        }
+        if (MediaUrlPolicy.TryNormalizeHttpUrl(item.Url, out var url))
+        {
+            Add("Baixar novamente · adicionar à fila", () => ((MainWindow)App.Window).QueueAgain(url));
+            Add("Abrir página original", async () =>
+            {
+                try { if (!await Windows.System.Launcher.LaunchUriAsync(new Uri(url))) Notice("Não foi possível abrir o navegador."); }
+                catch (Exception) { Notice("Não foi possível abrir o navegador."); }
+            });
+        }
+        if (item.IsFileAvailable)
+            Add("Mostrar na pasta", () => RevealFile(item.LocalFilePath));
+        Add("Localizar arquivo movido", () => Locate(item));
+        menu.ShowAt(button);
+    }
+
+    private async void Locate(HistoryItem item)
+    {
+        try
+        {
+            var picker = new FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
+            picker.FileTypeFilter.Add("*");
+            var file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+            if (!MainPage.IsMediaFile(file.Path)) { Notice("Escolha um arquivo de vídeo, áudio, capa ou legenda."); return; }
+            var bytes = new FileInfo(file.Path).Length;
+            await ChangeAsync([item], i => { i.LocalFilePath = file.Path; i.FileBytes = bytes; });
+        }
+        catch (Exception) { Notice("Não foi possível localizar esse arquivo."); }
     }
 
     private void HistorySearchBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateHistoryView();
@@ -187,7 +305,12 @@ public sealed partial class HistoryPage : Page
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is string rawPath && !string.IsNullOrEmpty(rawPath))
+        if (sender is Button { Tag: string rawPath }) RevealFile(rawPath);
+    }
+
+    private void RevealFile(string rawPath)
+    {
+        if (!string.IsNullOrWhiteSpace(rawPath))
         {
             var path = ResolveActualPath(rawPath);
             try
@@ -224,6 +347,11 @@ public sealed partial class HistoryPage : Page
             var path = ResolveActualPath(rawPath);
             if (File.Exists(path))
             {
+                if (HistoryFilterPolicy.GetMediaKind(path) == HistoryMediaKind.Unknown)
+                {
+                    MainPage.OpenMedia(path);
+                    return;
+                }
                 if (_currentPlayingItem is not null)
                     _currentPlayingItem.IsPlaying = false;
                 _currentPlayingItem = _allHistory.FirstOrDefault(item =>

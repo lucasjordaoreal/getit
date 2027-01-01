@@ -6,6 +6,11 @@ namespace GetIt_App.Services;
 
 public sealed class PersistedQueueItem
 {
+    public Guid TransferId { get; set; } = Guid.NewGuid();
+    public string Playlist { get; set; } = "";
+    public string CustomName { get; set; } = "";
+    public double Start { get; set; }
+    public double? End { get; set; }
     public string Url { get; set; } = string.Empty;
     public string Format { get; set; } = "MP4";
     public string? VideoFormatId { get; set; }
@@ -59,6 +64,8 @@ public sealed class DownloadQueuePersistenceService
             if (item is null || string.IsNullOrEmpty(item.Url) || item.Url.Length > MaximumUrlLength ||
                 !MediaUrlPolicy.TryNormalizeHttpUrl(item.Url, out var normalized) ||
                 !IsSupportedFormat(item.Format) ||
+                !double.IsFinite(item.Start) || item.Start is < 0 or >= 864000 ||
+                item.End is double end && (!double.IsFinite(end) || end <= item.Start || end >= 864000) ||
                 !IsSupportedBitrate(item.AudioBitrate) ||
                 (item.VideoFormatId?.Length ?? 0) > MaximumVideoFormatIdLength)
             {
@@ -74,6 +81,11 @@ public sealed class DownloadQueuePersistenceService
 
             validItems.Add(new PersistedQueueItem
             {
+                TransferId = item.TransferId == Guid.Empty ? Guid.NewGuid() : item.TransferId,
+                Playlist = item.Playlist ?? "",
+                CustomName = item.CustomName ?? "",
+                Start = item.Start,
+                End = item.End,
                 Url = normalized,
                 Format = item.Format,
                 VideoFormatId = string.IsNullOrWhiteSpace(item.VideoFormatId) ? null : item.VideoFormatId,
@@ -101,6 +113,8 @@ public sealed class DownloadQueuePersistenceService
             if (item is null || string.IsNullOrEmpty(item.Url) || item.Url.Length > MaximumUrlLength ||
                 !MediaUrlPolicy.TryNormalizeHttpUrl(item.Url, out _) ||
                 !IsSupportedFormat(item.Format) ||
+                !double.IsFinite(item.Start) || item.Start is < 0 or >= 864000 ||
+                item.End is double end && (!double.IsFinite(end) || end <= item.Start || end >= 864000) ||
                 !IsSupportedBitrate(item.AudioBitrate) ||
                 (item.VideoFormatId?.Length ?? 0) > MaximumVideoFormatIdLength)
                 throw new JsonFilePersistenceException("A fila contém preferências inválidas e não foi salva.");
@@ -112,7 +126,7 @@ public sealed class DownloadQueuePersistenceService
     public Task DiscardAsync() => _store.DeleteAsync();
 
     private static bool IsSupportedFormat(string? format) =>
-        format is "MP4" or "MOV" or "MP3" or "WAV" or "FLAC";
+        format is not null && DownloadPresetPolicy.SupportedFormats.Contains(format);
 
     private static bool IsSupportedBitrate(string? bitrate) =>
         bitrate is "320" or "192" or "128";

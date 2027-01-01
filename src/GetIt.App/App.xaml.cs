@@ -39,11 +39,18 @@ public partial class App : Application
     public static nint WindowHandle =>
         WinRT.Interop.WindowNative.GetWindowHandle(Window);
 
-    /// <summary>
-    /// Initializes the singleton application object.
-    /// </summary>
+    private static readonly System.Diagnostics.Stopwatch Startup = new();
+    internal static long ReadyMilliseconds { get; private set; }
+    internal static void MarkReady()
+    {
+        if (!Startup.IsRunning) return;
+        Startup.Stop();
+        ReadyMilliseconds = Startup.ElapsedMilliseconds;
+    }
+
     public App()
     {
+        Startup.Start();
         InitializeComponent();
     }
 

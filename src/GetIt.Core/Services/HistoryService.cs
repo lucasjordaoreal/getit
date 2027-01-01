@@ -19,13 +19,33 @@ public class HistoryItem : INotifyPropertyChanged
     public string Url { get; set; } = string.Empty;
     public string Thumbnail { get; set; } = string.Empty;
     public string LocalFilePath { get; set; } = string.Empty;
+    public Guid Id { get; set; }
+    public bool Favorite { get; set; }
+    public long FileBytes { get; set; }
+    public double? Duration { get; set; }
+    [JsonIgnore]
+    public string Details => string.Join("  ·  ", new[] { Path.GetExtension(LocalFilePath)?.TrimStart('.').ToUpperInvariant(),
+        FileBytes > 0 ? $"{FileBytes / 1e6:N1} MB" : null, Duration is > 0 ? MediaTools.Clock(Duration.Value) : null }
+        .Where(s => !string.IsNullOrEmpty(s)));
+    [JsonIgnore]
+    public string Star => Favorite ? "★" : "☆";
+    [JsonIgnore]
+    public DateTime LocalDay => (DownloadedAt.Kind == DateTimeKind.Utc ? DownloadedAt.ToLocalTime() : DownloadedAt).Date;
+    [JsonIgnore]
+    public string Day => LocalDay == DateTime.Today ? "Hoje" : LocalDay == DateTime.Today.AddDays(-1) ? "Ontem" : LocalDay.ToString("dd/MM/yyyy");
+    [JsonIgnore]
+    public bool StartsDay { get; set; }
+    [JsonIgnore]
+    public string Summary => $"{Day}  ·  {Details}";
+    [JsonIgnore]
+    public bool? Available { get; set; }
     public DateTime DownloadedAt { get; set; }
 
     [JsonIgnore]
-    public bool IsFileMissing => !File.Exists(LocalFilePath);
+    public bool IsFileMissing => !IsFileAvailable;
 
     [JsonIgnore]
-    public bool IsFileAvailable => File.Exists(LocalFilePath);
+    public bool IsFileAvailable => Available ?? File.Exists(LocalFilePath);
 
     [JsonIgnore]
     public string FileStatus => IsFileMissing ? "Arquivo não encontrado" : string.Empty;
@@ -46,7 +66,7 @@ public class HistoryItem : INotifyPropertyChanged
     }
 
     [JsonIgnore]
-    public string PlayButtonText => IsPlaying ? "Reproduzindo" : "Reproduzir";
+    public string PlayButtonText => MediaKind == HistoryMediaKind.Unknown && (Path.GetExtension(LocalFilePath)?.ToLowerInvariant() is ".jpg" or ".srt") ? "Abrir" : IsPlaying ? "Reproduzindo" : "Reproduzir";
 
     [JsonIgnore]
     public HistoryMediaKind MediaKind => HistoryFilterPolicy.GetMediaKind(LocalFilePath);
@@ -180,9 +200,11 @@ public static class HistoryService
         {
             var result = await Store.UpdateAsync(history =>
             {
+                item.Id = Guid.NewGuid();
                 history.Insert(0, item);
-                if (history.Count > 100)
-                    history.RemoveRange(100, history.Count - 100);
+                // Keep favorites even when the rolling list reaches its normal limit.
+                var regular = 0;
+                history.RemoveAll(entry => !entry.Favorite && ++regular > 100);
                 return history;
             }, static () => new List<HistoryItem>());
             SetRecoveryWarning(result.WasRecovered);
@@ -192,6 +214,21 @@ public static class HistoryService
             AppLogger.LogException(exception, "Failed to add an item to history");
             throw;
         }
+    }
+
+    public static async Task EditAsync(IReadOnlyCollection<HistoryItem> selected, Action<HistoryItem>? update)
+    {
+        await Store.UpdateAsync(history =>
+        {
+            foreach (var entry in history.ToArray())
+            {
+                if (!selected.Any(i => i.Id != Guid.Empty ? i.Id == entry.Id :
+                    i.LocalFilePath == entry.LocalFilePath && i.Url == entry.Url && i.DownloadedAt == entry.DownloadedAt)) continue;
+                if (update == null) history.Remove(entry);
+                else { update(entry); if (entry.Id == Guid.Empty) entry.Id = Guid.NewGuid(); }
+            }
+            return history;
+        }, static () => new List<HistoryItem>());
     }
 
     public static Task ClearHistoryAsync() => SaveHistoryAsync([]);

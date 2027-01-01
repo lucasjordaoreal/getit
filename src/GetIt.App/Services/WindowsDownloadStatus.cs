@@ -14,6 +14,7 @@ internal sealed class WindowsDownloadStatus : IDisposable
     private readonly ITaskbarList3? _bar;
     private const uint Callback = 0x8000 + 83;
     private bool _visible;
+    private string? _openPath;
     private bool _hidden;
     private readonly bool _hooked;
     private readonly DispatcherTimer _timeout = new() { Interval = TimeSpan.FromSeconds(20) };
@@ -68,12 +69,14 @@ internal sealed class WindowsDownloadStatus : IDisposable
         if (message != Callback) return DefSubclassProc(hwnd, message, wParam, lParam);
         if ((int)lParam is 0x202 or 0x205 or 0x405)
         {
+            var media = (int)lParam == 0x405 ? _openPath : null;
             _window.DispatcherQueue.TryEnqueue(() =>
             {
                 _window.AppWindow.Show();
                 if (_window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.Restore();
                 _window.Activate();
                 _hidden = false;
+                if (media != null) MainPage.OpenMedia(media);
                 RemoveIcon();
             });
         }
@@ -105,7 +108,8 @@ internal sealed class WindowsDownloadStatus : IDisposable
         if (!ShowIcon()) return;
         var icon = Data();
         icon.Flags = 16;
-        icon.Info = message;
+        _openPath = _queue.NotificationFile;
+        icon.Info = message + (_openPath != null ? " Clique para abrir o último arquivo." : "");
         icon.InfoFlags = 1;
         Shell_NotifyIcon(1, ref icon);
         _timeout.Stop();

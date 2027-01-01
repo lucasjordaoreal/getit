@@ -165,6 +165,36 @@ public class FfmpegVideoConverterTests(ITestOutputHelper output)
         }
     }
 
+    [FfmpegIntegrationFact]
+    public async Task LocalConverterTrimsAllMediaFormatsAndPreservesExistingFiles()
+    {
+        using var media = await TestMedia.CreateAsync();
+        var original = SHA256.HashData(await File.ReadAllBytesAsync(media.Source));
+        foreach (var format in DownloadPresetPolicy.SupportedFormats.Where(f => MediaTools.Audio(f) || MediaTools.Video(f)))
+        {
+            var target = Path.Combine(media.Directory, $"Clipe ã.{format.ToLowerInvariant()}");
+            var result = await MediaTools.ConvertAsync(media.Ffmpeg, media.Source, target, 0.15, 0.6, false, default);
+            var probe = await RunAsync(media.Ffprobe, "-v", "error", "-show_entries", "stream=codec_type:format=duration", "-of", "json", result);
+            using var document = JsonDocument.Parse(probe);
+            var streams = document.RootElement.GetProperty("streams").EnumerateArray()
+                .Select(s => s.GetProperty("codec_type").GetString()).ToArray();
+            Assert.Contains("audio", streams);
+            Assert.Equal(MediaTools.Video(format), streams.Contains("video"));
+            var duration = double.Parse(document.RootElement.GetProperty("format").GetProperty("duration").GetString()!,
+                System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange(duration, 0.35, 0.6);
+            output.WriteLine($"{format}: {duration:0.000}s");
+        }
+        var existing = Path.Combine(media.Directory, "Clipe ã.mov");
+        var before = SHA256.HashData(await File.ReadAllBytesAsync(existing));
+        await Assert.ThrowsAsync<IOException>(() => MediaTools.ConvertAsync(media.Ffmpeg, media.Source, existing, 0, null, false, default));
+        var copy = await MediaTools.ConvertAsync(media.Ffmpeg, media.Source, existing, 0, null, false, default, true);
+        Assert.NotEqual(existing, copy);
+        Assert.Equal(before, SHA256.HashData(await File.ReadAllBytesAsync(existing)));
+        Assert.Equal(original, SHA256.HashData(await File.ReadAllBytesAsync(media.Source)));
+        Assert.Empty(Directory.GetFiles(media.Directory, ".getit-*"));
+    }
+
     private static int RemoveTransportTimestamps(string path)
     {
         var bytes = File.ReadAllBytes(path);

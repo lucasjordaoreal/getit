@@ -18,6 +18,12 @@ public sealed class DownloadOptions
     public bool MinimizeToTray { get; set; }
     public bool Remember { get; set; } = true;
 
+    public bool Organize { get; set; }
+    public string NamePattern { get; set; } = "{titulo}";
+    public bool Hardware { get; set; } = true;
+    public bool CheckHistory { get; set; } = true;
+    public DownloadOptions Copy() => (DownloadOptions)MemberwiseClone();
+
     public void Normalize()
     {
         if (!DownloadPresetPolicy.SupportedFormats.Contains(Format)) Format = "MP4";
@@ -25,6 +31,7 @@ public sealed class DownloadOptions
         if (!Heights.Contains(Height)) Height = 0;
         Parallelism = Math.Clamp(Parallelism, 1, 4);
         LimitKib = Math.Clamp(LimitKib, 0, 1024000);
+        if (string.IsNullOrWhiteSpace(NamePattern) || NamePattern.Length > 150) NamePattern = "{titulo}";
         Language = SafeLanguage(Language);
         Subtitles = SafeLanguage(Subtitles);
     }
