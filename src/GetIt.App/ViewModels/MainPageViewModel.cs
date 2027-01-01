@@ -657,7 +657,7 @@ public partial class MainPageViewModel : ObservableObject
         var item = new DownloadItemViewModel(link, _downloadService);
         item.ApplyDefaults(Options);
         item.Compact = Compact;
-        item.OnRemoveRequested = item => RemoveItems([item]);
+        item.OnRemoveRequested = item => RemoveItems(new[] { item });
         item.OnRetryDownloadRequested = RetryDownloadAsync;
         DownloadQueue.Add(item);
         return item;
@@ -737,7 +737,7 @@ public partial class MainPageViewModel : ObservableObject
             item.StatusMessage = "Prioridade na próxima vaga.";
             return;
         }
-        await RunAsync([item], copy ? item : null);
+        await RunAsync(new[] { item }, copy ? item : null);
     }
 
     public async Task RetryErrorsAsync()
@@ -782,7 +782,7 @@ public partial class MainPageViewModel : ObservableObject
     private async Task FetchMetadataAndRefreshEngineAsync(DownloadItemViewModel item)
     {
         await item.FetchMetadataAsync();
-        await CheckHistoryAsync([item]);
+        await CheckHistoryAsync(new[] { item });
         await RefreshEngineHealthAsync();
     }
 

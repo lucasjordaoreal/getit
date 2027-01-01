@@ -1060,7 +1060,7 @@ public partial class DownloadService : IDownloadService, IDownloadEngineHealthPr
         }
 
         var resolvedPath = isAudioOnly && transcode
-            ? DownloadOutputResolver.GetProducedFiles([finalPath ?? ""], sourceDirectory)
+            ? DownloadOutputResolver.GetProducedFiles(new[] { finalPath ?? "" }, sourceDirectory)
                 .SingleOrDefault(path => Path.GetFileName(path).StartsWith("media.", StringComparison.OrdinalIgnoreCase))
             : DownloadOutputResolver.ResolveSingleFile(finalPath, sourceDirectory, intermediate);
         if (resolvedPath is null)

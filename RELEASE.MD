@@ -1,6 +1,6 @@
 # GetIt v0.1.6
 
-### Versão para teste no Windows x64
+### Instalação no Windows x64
 
 Extraia todo o conteúdo de `GetIt-v0.1.6-win-x64.zip` em uma pasta gravável e abra `GetIt.exe`. O aplicativo utiliza o histórico e as preferências do perfil do Windows. O executável não tem assinatura digital do editor. O pacote inclui yt-dlp. Use **Configurar automaticamente** caso faltem FFmpeg, FFprobe ou Deno.
 

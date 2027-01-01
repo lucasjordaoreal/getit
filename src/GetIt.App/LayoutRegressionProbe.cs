@@ -106,7 +106,7 @@ internal static class LayoutRegressionProbe
                 report.Check("add/single-metadata-request", metadataService.Calls == 1);
                 var single = commandModel.DownloadQueue.Single();
                 single.SetEdit("Teste", 2, 4);
-                commandModel.RemoveItems([single]);
+                commandModel.RemoveItems(new[] { single });
                 commandModel.Undo();
                 report.Check("queue/undo-retains-edit", commandModel.DownloadQueue.Single() == single && single.ClipEnd == 4);
                 commandModel.Compact = true;
